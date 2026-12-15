@@ -32,7 +32,7 @@ pub(super) fn auto_register_driver(quiet: bool) -> Result<(), String> {
         let clsid_str = guid_to_string(&CLSID_VXAPO_PRE_MIX);
         vxapo_driver::RegKey::open(
             windows::Win32::System::Registry::HKEY_CLASSES_ROOT,
-            &format!(r"CLSID\{}\InprocServer32", clsid_str),
+            &vxapo_driver::clsid_inproc_server_path(&clsid_str),
         )
         .ok()
         .and_then(|k| k.read_sz_value("").ok())
@@ -77,7 +77,7 @@ pub(super) fn auto_register_driver(quiet: bool) -> Result<(), String> {
     let clsid_str = guid_to_string(&CLSID_VXAPO_PRE_MIX);
     let check = vxapo_driver::RegKey::open(
         windows::Win32::System::Registry::HKEY_CLASSES_ROOT,
-        &format!(r"CLSID\{}\InprocServer32", clsid_str),
+        &vxapo_driver::clsid_inproc_server_path(&clsid_str),
     );
     match check {
         Ok(k) => match k.read_sz_value("") {
@@ -108,7 +108,7 @@ pub(super) fn auto_register_driver(quiet: bool) -> Result<(), String> {
     }
 
     // 回读验证 AudioEngine APO 注册键：缺失会导致引擎静默拒载。
-    let ae_path = format!(r"AudioEngine\AudioProcessingObjects\{}", clsid_str);
+    let ae_path = vxapo_driver::audio_engine_apo_path(&clsid_str);
     match vxapo_driver::RegKey::open(
         windows::Win32::System::Registry::HKEY_CLASSES_ROOT,
         &ae_path,
@@ -141,7 +141,7 @@ pub(super) fn driver_binding_exists() -> bool {
     let clsid_str = guid_to_string(&CLSID_VXAPO_PRE_MIX);
     vxapo_driver::RegKey::open(
         windows::Win32::System::Registry::HKEY_CLASSES_ROOT,
-        &format!(r"CLSID\{}\InprocServer32", clsid_str),
+        &vxapo_driver::clsid_inproc_server_path(&clsid_str),
     )
     .is_ok()
 }
@@ -158,4 +158,30 @@ pub fn register(json: bool) -> Result<(), String> {
         );
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn com_registry_paths_match_clsid_layout() {
+        let clsid = guid_to_string(&CLSID_VXAPO_PRE_MIX);
+        assert_eq!(
+            vxapo_driver::clsid_inproc_server_path(&clsid),
+            format!(r"CLSID\{clsid}\InprocServer32")
+        );
+        assert_eq!(
+            vxapo_driver::audio_engine_apo_path(&clsid),
+            format!(r"AudioEngine\AudioProcessingObjects\{clsid}")
+        );
+        assert_eq!(
+            vxapo_driver::clsid_inproc_server_path(&clsid),
+            r"CLSID\{41C34613-D391-459D-A039-72B2B15A1A1D}\InprocServer32"
+        );
+        assert_eq!(
+            vxapo_driver::audio_engine_apo_path(&clsid),
+            r"AudioEngine\AudioProcessingObjects\{41C34613-D391-459D-A039-72B2B15A1A1D}"
+        );
+    }
 }

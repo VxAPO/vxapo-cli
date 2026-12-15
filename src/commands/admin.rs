@@ -1,10 +1,15 @@
 //! commands/admin.rs — 管理员权限探测
 
+use std::sync::LazyLock;
+
 use crate::i18n::{Lang, lang};
 
-/// 管理员写探测键与父键（`SOFTWARE\VxAPO\CLIProbe` 在探测后删除）。
-pub(crate) const ADMIN_PROBE_PARENT: &str = r"SOFTWARE\VxAPO";
-pub(crate) const ADMIN_PROBE_KEY: &str = r"SOFTWARE\VxAPO\CLIProbe";
+/// 管理员写探测父键（与 driver 全局软件键同源；子键 `CLIProbe` 在探测后删除）。
+pub(crate) const ADMIN_PROBE_PARENT: &str = vxapo_driver::VXAPO_REG_ROOT;
+
+/// 管理员写探测键：`{VXAPO_REG_ROOT}\CLIProbe`。
+pub(crate) static ADMIN_PROBE_KEY: LazyLock<String> =
+    LazyLock::new(|| format!(r"{}\CLIProbe", vxapo_driver::VXAPO_REG_ROOT));
 
 /// 管理员检查（install/uninstall 需 HKLM 写权限）。
 ///
@@ -12,7 +17,7 @@ pub(crate) const ADMIN_PROBE_KEY: &str = r"SOFTWARE\VxAPO\CLIProbe";
 /// （键已存在时无写权限的用户也可能打开成功，导致 install 阶段才报 0x80070005）。
 pub fn require_admin() -> Result<(), String> {
     let root = windows::Win32::System::Registry::HKEY_LOCAL_MACHINE;
-    let probe_ok = match vxapo_driver::RegKey::create(root, ADMIN_PROBE_KEY) {
+    let probe_ok = match vxapo_driver::RegKey::create(root, ADMIN_PROBE_KEY.as_str()) {
         Ok(key) => {
             // 写入探测值：有 HKLM 写权限才成功。
             let ok = key.write_sz("CLIProbe", "1").is_ok();
@@ -48,5 +53,7 @@ mod tests {
     fn admin_probe_key_is_child_of_parent() {
         assert!(ADMIN_PROBE_KEY.starts_with(ADMIN_PROBE_PARENT));
         assert!(ADMIN_PROBE_KEY.ends_with(r"\CLIProbe"));
+        assert_eq!(ADMIN_PROBE_PARENT, vxapo_driver::VXAPO_REG_ROOT);
+        assert_eq!(ADMIN_PROBE_KEY.as_str(), r"SOFTWARE\VxAPO\CLIProbe");
     }
 }

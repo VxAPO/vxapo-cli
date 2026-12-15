@@ -182,7 +182,9 @@ fn print_help() {
         println!("  config show -d <device>            Read back config.toml");
         println!("  config convert <old.txt> [out.toml]  Convert legacy EAPO text config to TOML");
         println!("  snapshot diff -d <device>          Show registry changes vs baseline");
-        println!("  snapshot restore -d <device>       Clear VxAPO slots (baseline kept for diff)");
+        println!(
+            "  snapshot restore -d <device>       Uninstall VxAPO, write baseline third-party GUIDs into empty slots (5 slots only; Child APOs info area stays removed; baseline kept for diff)"
+        );
         println!("  snapshot create -d <device>        Create baseline when absent");
         println!("  stale list | migrate | cleanup | fix-acl   Legacy GUID records");
         println!("  register                          Register the COM CLSID binding");
@@ -207,7 +209,9 @@ fn print_help() {
         println!("  config show -d <device>            读回 config.toml");
         println!("  config convert <old.txt> [out.toml]  旧 EAPO 文本配置转 TOML");
         println!("  snapshot diff -d <device>          基线 vs 当前注册表变更");
-        println!("  snapshot restore -d <device>       清空 VxAPO 槽位（基线保留供 diff）");
+        println!(
+            "  snapshot restore -d <device>       卸载 VxAPO 后按基线把第三方 GUID 写回空槽位（仅恢复 5 槽位，不重建 Child APOs 信息区；基线保留供 diff）"
+        );
         println!("  snapshot create -d <device>        基线不存在时建立");
         println!("  stale list | migrate | cleanup | fix-acl   旧 GUID 残留记录");
         println!("  register                           注册 COM CLSID 绑定");
