@@ -33,11 +33,11 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 | `install -d <device>` | 安装 | `--mode`、`--no-child`、`--verify`、`--progress-file`、`--timeout` | `src/commands/install.rs` |
 | `uninstall -d <device>` | 卸载 | `-d` 或裸 `<device>` 均可 | `src/commands/uninstall.rs` |
 | `register` | 注册 COM CLSID | `--json` 输出 `CliOk`；使用 exe 同级的 `vxapo_driver.dll` | `src/commands/register.rs` |
-| `config show -d <device>` | 读配置 | `--json` 输出 `{path, content}` | `src/commands/convert.rs` |
+| `config show -d <device>` | 读配置 | `--json` 输出 `{path, content}` | `src/commands/config.rs` |
 | `config set -d <device> -f <file>` | 写配置 | 源文件内容原样写入；`--json` 输出 `CliOk` | 同上 |
-| `config convert <old> <out>` | 旧文本配置转 TOML | 一次性迁移；`--json` 输出 `CliOk` | 同上 |
+| `config convert <old> <out>` | 旧文本配置转 TOML | 一次性迁移；`--json` 输出 `{source, output, toml}` | 同上（转换纯函数在 `src/commands/convert/txt.rs`） |
 | `snapshot create` / `diff` / `restore -d <device>` | 注册表基线 | `diff --json` 输出 `{entries, summary}`；`restore` 清空槽位与 childApoPath，基线文件保留 | `src/commands/snapshot.rs` |
-| `stale list` / `migrate` / `cleanup` / `fix-acl` | 旧 GUID 残留 | 以设备实例 ID 匹配活跃端点 | `src/commands/install.rs` |
+| `stale list` / `migrate` / `cleanup` / `fix-acl` | 旧 GUID 残留 | 以设备实例 ID 匹配活跃端点 | `src/commands/stale.rs` |
 | `effects schema [--json]` | 效果器参数表 | App 据此生成 TS 表 | `src/commands/effects.rs` |
 | `help` / 无参数 | 打印帮助 / 进入交互模式 | — | `src/main.rs` |
 
@@ -173,11 +173,11 @@ references.
 | `install -d <device>` | Install | `--mode`, `--no-child`, `--verify`, `--progress-file`, `--timeout` | `src/commands/install.rs` |
 | `uninstall -d <device>` | Uninstall | `-d` and a bare `<device>` both work | `src/commands/uninstall.rs` |
 | `register` | Register the COM CLSID | `--json` prints `CliOk`. Uses `vxapo_driver.dll` next to the executable | `src/commands/register.rs` |
-| `config show -d <device>` | Read config | `--json` prints `{path, content}` | `src/commands/convert.rs` |
+| `config show -d <device>` | Read config | `--json` prints `{path, content}` | `src/commands/config.rs` |
 | `config set -d <device> -f <file>` | Write config | Copies the source file verbatim. `--json` prints `CliOk` | same |
-| `config convert <old> <out>` | Legacy text config to TOML | One-time migration. `--json` prints `CliOk` | same |
+| `config convert <old> <out>` | Legacy text config to TOML | One-time migration. `--json` prints `{source, output, toml}` | same (conversion helpers in `src/commands/convert/txt.rs`) |
 | `snapshot create` / `diff` / `restore -d <device>` | Registry baseline | `diff --json` prints `{entries, summary}`. `restore` clears the slots and childApoPath and keeps the baseline file | `src/commands/snapshot.rs` |
-| `stale list` / `migrate` / `cleanup` / `fix-acl` | Stale GUID records | Matches active endpoints by device instance ID | `src/commands/install.rs` |
+| `stale list` / `migrate` / `cleanup` / `fix-acl` | Stale GUID records | Matches active endpoints by device instance ID | `src/commands/stale.rs` |
 | `effects schema [--json]` | Effect parameter table | The App generates its TS table from this | `src/commands/effects.rs` |
 | `help` / no arguments | Print help / enter interactive mode | — | `src/main.rs` |
 
