@@ -19,16 +19,12 @@ macro_rules! tr {
 
 mod args;
 mod commands;
-mod display;
-mod endpoint;
 mod i18n;
 mod knowledge;
 mod mode;
-mod probe;
-mod reg;
-mod regdump;
 mod tui;
 mod verify;
+mod viewer;
 
 use std::path::Path;
 

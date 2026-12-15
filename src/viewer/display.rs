@@ -1,4 +1,4 @@
-use crate::endpoint::Endpoint;
+use super::endpoint::Endpoint;
 use crate::knowledge;
 
 /// ANSI 颜色表：`NO_COLOR` 设置或 stdout 非终端时全部为空串。
@@ -55,7 +55,7 @@ pub fn print_endpoints(endpoints: &[Endpoint]) {
         p.reset
     );
     for ep in endpoints {
-        let kind_color = if ep.kind == crate::endpoint::EndpointKind::Playback {
+        let kind_color = if ep.kind == super::endpoint::EndpointKind::Playback {
             p.cyan
         } else {
             p.green
@@ -117,7 +117,7 @@ fn classify_apo(ep: &Endpoint) -> (String, &'static str) {
 
 pub fn print_detail_header(ep: &Endpoint) {
     let p = palette();
-    let kind_color = if ep.kind == crate::endpoint::EndpointKind::Playback {
+    let kind_color = if ep.kind == super::endpoint::EndpointKind::Playback {
         p.cyan
     } else {
         p.green
@@ -221,7 +221,7 @@ pub fn print_detail_header(ep: &Endpoint) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::endpoint::EndpointKind;
+    use crate::viewer::endpoint::EndpointKind;
 
     fn endpoint() -> Endpoint {
         Endpoint {

@@ -7,9 +7,9 @@ use crate::Lang;
 use crate::commands;
 use crate::i18n::lang;
 use crate::print_help;
-use crate::probe::App;
-use crate::regdump;
 use crate::run_subcommand;
+use crate::viewer::App;
+use crate::viewer::regdump;
 
 /// Driver 模式：install 层设备列表 + 设备操作菜单。
 pub(super) fn driver_mode<R: BufRead>(reader: &mut R) {

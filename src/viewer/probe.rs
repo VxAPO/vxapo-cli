@@ -2,8 +2,8 @@ use std::collections::HashSet;
 use winreg::RegKey;
 use winreg::enums::*;
 
-use crate::endpoint::{Endpoint, EndpointKind};
-use crate::reg;
+use super::endpoint::{Endpoint, EndpointKind};
+use super::reg;
 
 const PATH_RENDER: &str = "SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\MMDevices\\Audio\\Render";
 const PATH_CAPTURE: &str =

@@ -4,10 +4,10 @@ use std::io::BufRead;
 
 use super::prompt::read_line_from;
 use crate::Lang;
-use crate::display;
-use crate::endpoint;
 use crate::i18n::lang;
-use crate::probe::App;
+use crate::viewer::App;
+use crate::viewer::display;
+use crate::viewer::endpoint;
 
 /// 查看模式：probe 自身全量枚举（active、去重、格式）+ 设备详情诊断。
 /// `exit` 返回模式选择。
