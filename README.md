@@ -36,7 +36,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 | `config show -d <device>` | 读配置 | `--json` 输出 `{path, content}` | `src/commands/config.rs` |
 | `config set -d <device> -f <file>` | 写配置 | 源文件内容原样写入；`--json` 输出 `CliOk` | 同上 |
 | `config convert <old> <out>` | 旧文本配置转 TOML | 一次性迁移；`--json` 输出 `{source, output, toml}` | 同上（转换纯函数在 `src/commands/convert/txt.rs`） |
-| `snapshot create` / `diff` / `restore -d <device>` | 注册表基线 | `diff --json` 输出 `{entries, summary}`；`restore` 清空槽位与 childApoPath，基线文件保留 | `src/commands/snapshot.rs` |
+| `snapshot create` / `diff` / `restore -d <device>` | 注册表基线 | `diff --json` 输出 `{entries, summary}`；`restore` 先卸载 VxAPO，再按基线把第三方 GUID 写回空槽位（见下） | `src/commands/snapshot.rs` |
 | `stale list` / `migrate` / `cleanup` / `fix-acl` | 旧 GUID 残留 | 以设备实例 ID 匹配活跃端点 | `src/commands/stale.rs` |
 | `effects schema [--json]` | 效果器参数表 | App 据此生成 TS 表 | `src/commands/effects.rs` |
 | `help` / 无参数 | 打印帮助 / 进入交互模式 | — | `src/main.rs` |
@@ -45,6 +45,19 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
   不传该开关时，`install` 直接调用 driver 的 `install_endpoint`，不跑验证闭环。
 - **CLI 没有 `rollback` 子命令**。回滚是 App 侧兜底：`rollback_install`
   （`vxapo-app/electron/ipc.mjs`）改调 `vxapo-cli uninstall`。
+
+`snapshot restore` 的语义（driver `restore_snapshot_baseline` → `RestoreReport`）：
+
+- 先经 `uninstall_endpoint` 卸载 VxAPO；随后在事务内只恢复 `FxProperties` 的 5 个槽位占用：
+  把基线中非 VxAPO 的第三方 GUID 写入当前为空的槽位。写入失败时事务回滚到卸载后的状态。
+- 当前槽位已被其他 APO 占用、或基线记录为 VxAPO 自身 CLSID 的槽位保留现状并记入
+  `skipped_slots`；基线为空且当前仍为空的槽位记入 `empty_slots`；实际写回的槽位名记入
+  `restored_slots`；未致命告警记入 `warnings`。
+- 不重建 Child APOs 信息区，`ProcessingModes` 与配置开关保持卸载后的状态。
+- 基线文件保留供 `snapshot diff` 对照。文本输出分别列出写回槽位、空槽位、跳过槽位与告警，
+  并提示需要回到安装态时运行 `install`。
+- 基线中的槽位文本由 driver `parse_snapshot_guid` 解析（兼容带花括号与不带花括号两种
+  GUID；`(NoKey)` / `(NoValue)` 保持哨兵语义）。
 
 ## 3 · 安装与验证
 
@@ -95,7 +108,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 | 数值边界（增益 `[-120,+48]`、段数上限、NaN/inf） | driver | `config set` 原样复制内容。driver 只在内存 clamp |
 | 配置模型（`version=1` / `enabled` / `[meta]` / `[[effects]]`） | driver | `config convert` 按当前模型生成 |
 | 旧类型名兼容（`maximizer` / `leveler` / `auralenhancer` / `loudnesscorrection`） | driver 解析时映射 | 不做额外处理 |
-| 注册表写入 | driver 事务层 | 只调用，不自己拼槽位 |
+| 注册表写入 | driver 事务层 | 只调用，不自己拼槽位；注册表根与值名取 driver facade 的 `VXAPO_REG_ROOT` / `DEVICE_TEST_PIPE_VALUE` / `clsid_inproc_server_path` / `audio_engine_apo_path` |
 
 App 不直接写注册表，一律经提权 CLI 执行。
 
@@ -109,13 +122,15 @@ cargo build --release                      # 产物 vxapo-cli.exe
 vxapo-cli list                             # 查设备（序号或 {GUID}）
 vxapo-cli install -d 0 --mode SfxEfx --verify   # 安装并跑验证闭环
 vxapo-cli snapshot diff -d 0               # 核对注册表变更
+vxapo-cli snapshot restore -d 0            # 卸载 VxAPO 并按基线写回第三方槽位
 vxapo-cli uninstall -d 0
 ```
 
 ## 8 · 测试
 
 ```bash
-cargo test --workspace   # vxapo-cli 82 个测试 + vxapo-protocol 15 个测试
+cargo test --workspace   # vxapo-cli 116 个测试 + vxapo-protocol 15 个测试
+cargo clippy --workspace --all-targets -- -D warnings   # 预期退出码 0
 ```
 
 ## 9 · 设计参考与致谢
@@ -176,7 +191,7 @@ references.
 | `config show -d <device>` | Read config | `--json` prints `{path, content}` | `src/commands/config.rs` |
 | `config set -d <device> -f <file>` | Write config | Copies the source file verbatim. `--json` prints `CliOk` | same |
 | `config convert <old> <out>` | Legacy text config to TOML | One-time migration. `--json` prints `{source, output, toml}` | same (conversion helpers in `src/commands/convert/txt.rs`) |
-| `snapshot create` / `diff` / `restore -d <device>` | Registry baseline | `diff --json` prints `{entries, summary}`. `restore` clears the slots and childApoPath and keeps the baseline file | `src/commands/snapshot.rs` |
+| `snapshot create` / `diff` / `restore -d <device>` | Registry baseline | `diff --json` prints `{entries, summary}`. `restore` uninstalls VxAPO, then writes baseline third-party GUIDs back into empty slots (see below) | `src/commands/snapshot.rs` |
 | `stale list` / `migrate` / `cleanup` / `fix-acl` | Stale GUID records | Matches active endpoints by device instance ID | `src/commands/stale.rs` |
 | `effects schema [--json]` | Effect parameter table | The App generates its TS table from this | `src/commands/effects.rs` |
 | `help` / no arguments | Print help / enter interactive mode | — | `src/main.rs` |
@@ -186,6 +201,24 @@ references.
   `install_endpoint` directly and runs no verification loop.
 - **The CLI has no `rollback` subcommand.** Rollback is an App-side fallback:
   `rollback_install` (`vxapo-app/electron/ipc.mjs`) calls `vxapo-cli uninstall`.
+
+`snapshot restore` semantics (driver `restore_snapshot_baseline` → `RestoreReport`):
+
+- The CLI first uninstalls VxAPO through `uninstall_endpoint`. Inside a transaction it then
+  restores only the 5 `FxProperties` slot occupancies: non-VxAPO third-party GUIDs from the
+  baseline are written into slots that are currently empty. A failed write rolls the
+  transaction back to the post-uninstall state.
+- A slot currently occupied by another APO, or whose baseline records VxAPO's own CLSID, is
+  left as is and recorded in `skipped_slots`. A slot whose baseline is empty and that is still
+  empty is recorded in `empty_slots`. Slots actually written are recorded in
+  `restored_slots`, and non-fatal warnings in `warnings`.
+- The Child APOs info area is not rebuilt; `ProcessingModes` and config switches keep their
+  post-uninstall state.
+- The baseline file is kept for `snapshot diff`. Text output lists restored slots, empty
+  slots, skipped slots and warnings, and notes that `install` returns the device to the
+  installed state.
+- Baseline slot text is parsed by the driver's `parse_snapshot_guid` (with or without
+  braces; `(NoKey)` / `(NoValue)` keep sentinel semantics).
 
 ## 3 · Install and verification
 
@@ -246,7 +279,7 @@ which keeps `protocol` free of driver dependencies.
 | Numeric bounds (gain `[-120,+48]`, band-count limit, NaN/inf) | driver | `config set` copies content verbatim. The driver clamps in memory only |
 | Config model (`version=1` / `enabled` / `[meta]` / `[[effects]]`) | driver | `config convert` generates the current model |
 | Legacy type names (`maximizer` / `leveler` / `auralenhancer` / `loudnesscorrection`) | driver parse time | No extra handling |
-| Registry writes | driver transaction layer | Calls into it and never assembles slots itself |
+| Registry writes | driver transaction layer | Calls into it and never assembles slots itself; registry root and value names come from the driver facade (`VXAPO_REG_ROOT` / `DEVICE_TEST_PIPE_VALUE` / `clsid_inproc_server_path` / `audio_engine_apo_path`) |
 
 The App never writes the registry directly. It always goes through the elevated CLI.
 
@@ -261,13 +294,15 @@ cargo build --release                      # produces vxapo-cli.exe
 vxapo-cli list                             # list devices (index or {GUID})
 vxapo-cli install -d 0 --mode SfxEfx --verify   # install and verify
 vxapo-cli snapshot diff -d 0               # inspect registry changes
+vxapo-cli snapshot restore -d 0            # uninstall VxAPO and write third-party baseline slots back
 vxapo-cli uninstall -d 0
 ```
 
 ## 8 · Tests
 
 ```bash
-cargo test --workspace   # vxapo-cli 82 tests + vxapo-protocol 15 tests
+cargo test --workspace   # vxapo-cli 116 tests + vxapo-protocol 15 tests
+cargo clippy --workspace --all-targets -- -D warnings   # expect exit 0
 ```
 
 ## 9 · Design references and acknowledgments

@@ -97,7 +97,7 @@ git config core.hooksPath .githooks
 ## 7. 质量基线（改动前后都不得回退）
 
 ```sh
-cargo test --workspace                              # vxapo-cli 82 passed + vxapo-protocol 15 passed; 0 failed
+cargo test --workspace                              # vxapo-cli 116 passed + vxapo-protocol 15 passed; 0 failed
 cargo fmt -p vxapo-cli -p vxapo-protocol -- --check # 退出码 0
 cargo clippy --all-targets -- -D warnings           # 退出码 0
 ```
@@ -110,7 +110,7 @@ clippy 已清零，**不得回退**。
 ## 8. 与 driver 的接口：只有 facade 可用
 
 本仓通过 path 依赖 `../vxapo-driver`。**driver 的所有模块都是 `pub(crate)`**，
-对外只经它 `src/lib.rs` 末尾的 facade（14 条 `pub use`，41 个对外条目）暴露。
+对外只经它 `src/lib.rs` 末尾的 facade（16 条 `pub use`，48 个对外条目）暴露。
 
 **因此：`vxapo_driver::` 后面只能用 facade 登记过的条目。** 若需要某个还没导出的
 driver 内部 API，正确做法是**在 driver 仓的 `lib.rs` 里登记**，而不是绕路
@@ -119,11 +119,25 @@ driver 内部 API，正确做法是**在 driver 仓的 `lib.rs` 里登记**，�
 已登记的常用入口：`RegKey` / `RegValue`、`SlotValue` / `InstallMode` / `ChildApoKind`、
 `EndpointInfo` / `EndpointState` / `Flow`、`InstallConfig`、
 `effect_param_specs` / `EffectParamSpec` / `EffectSpec`、
+`RestoreReport` / `restore_snapshot_baseline` / `parse_snapshot_guid`、
 `install_endpoint` / `uninstall_endpoint` / `migrate_install` / `write_install_config`、
+`VXAPO_REG_ROOT` / `DEVICE_TEST_PIPE_VALUE` / `clsid_inproc_server_path` /
+`audio_engine_apo_path`、
 注册表与服务生命周期的一组函数（`stop_audio_service`、
 `restart_audio_service_wait`、`ensure_audio_service_running`、
 `start_audio_service_with_dependents`、`stop_audio_service_with_dependents`、
 `wait_for_audiodg_exit`）、`guid_to_string`、`VxApoError`。
+
+**CLI 使用 driver 常量与路径函数**：注册表根与值名不另写字符串字面量：
+`VXAPO_REG_ROOT`（`SOFTWARE\VxAPO`）、`DEVICE_TEST_PIPE_VALUE`（`DeviceTestPipeName`）
+供 `verify/pipe_reg.rs` 与 `commands/admin.rs` 使用；`clsid_inproc_server_path` /
+`audio_engine_apo_path` 供 `commands/register.rs` 拼 CLSID 注册表路径。
+
+**`snapshot restore` 走 driver 原语**：CLI 只负责读取基线文件、解析槽位文本与渲染报告；
+卸载与槽位写回由 `restore_snapshot_baseline` 完成并返回 `RestoreReport`
+（`restored_slots` / `empty_slots` / `skipped_slots` / `warnings`）。恢复范围仅限
+`FxProperties` 的 5 个槽位占用：先卸载 VxAPO，再把基线中非 VxAPO 的第三方 GUID 写入
+当前为空的槽位；第三方占用或基线为 VxAPO 槽位时跳过，不重建 Child APOs 信息区，基线保留。
 
 > **注意区分同名函数**：整服重启是 `restart_audio_service_wait(stop_secs, start_secs)`。
 > driver 内部另有一个无参数的 `restart_audio_service`，它是 `#[cfg(test)]` 且已废弃删除——
