@@ -41,13 +41,14 @@ impl ArgParser {
                 (Some(name), _) => {
                     let value = match inline {
                         Some(v) => v,
-                        // 缺值（选项是最后一个参数）→ 空串，不 panic、也不吞掉别的选项。
+                        // 缺值（选项是最后一个参数）或下一参数是另一个选项（以 `-` 开头且非数值）
+                        // → 空串，不 panic、也不吞掉别的选项。
                         None => match argv.get(i + 1) {
-                            Some(v) => {
+                            Some(v) if !looks_like_option(v) => {
                                 i += 1;
                                 v.clone()
                             }
-                            None => String::new(),
+                            _ => String::new(),
                         },
                     };
                     opts.push((name.to_string(), value));
@@ -88,6 +89,14 @@ impl ArgParser {
     pub(super) fn positional(&self) -> Option<&str> {
         self.positional.first().map(String::as_str)
     }
+}
+
+/// 下一参数是否像另一个选项：以 `-` 开头且不是数值（负号开头的数值仍算值）。
+fn looks_like_option(arg: &str) -> bool {
+    if !arg.starts_with('-') {
+        return false;
+    }
+    arg.parse::<f64>().is_err()
 }
 
 /// `stale list` / `stale migrate` / `stale cleanup` 参数解析。
@@ -190,13 +199,21 @@ pub(super) fn run_config(args: &[String], json: bool) -> Result<(), String> {
     let (guid, file) = parse_device_file(&args[1..]);
     match sub {
         "set" => {
+            if guid.is_empty() {
+                return Err("config set 需要 -d <device>（{GUID} 或 list 序号）".to_string());
+            }
             if file.is_empty() {
                 Err("config set 需要 -f <file>".to_string())
             } else {
                 commands::config_set(&guid, &file, json)
             }
         }
-        "show" => commands::config_show_impl(&guid, json, None),
+        "show" => {
+            if guid.is_empty() {
+                return Err("config show 需要 -d <device>（{GUID} 或 list 序号）".to_string());
+            }
+            commands::config_show_impl(&guid, json, None)
+        }
         _ => Err("config 子命令：set / show / convert".to_string()),
     }
 }
@@ -333,5 +350,36 @@ mod tests {
     fn device_file_parse_smoke() {
         let (dev, file) = parse_device_file(&argv(&["-d", "DEV", "-f", "cfg.toml"]));
         assert_eq!((dev.as_str(), file.as_str()), ("DEV", "cfg.toml"));
+    }
+
+    #[test]
+    fn valued_option_does_not_swallow_next_option() {
+        let p = ArgParser::new(
+            &argv(&["-d", "--verify"]),
+            &[("-d", &[][..])],
+            &[("--verify", &[][..])],
+        );
+        assert_eq!(p.get("-d"), None);
+        assert!(p.flag("--verify"));
+    }
+
+    #[test]
+    fn valued_option_accepts_negative_number() {
+        let p = ArgParser::new(&argv(&["--timeout", "-1"]), &[("--timeout", &[][..])], &[]);
+        assert_eq!(p.get("--timeout"), Some("-1"));
+    }
+
+    #[test]
+    fn config_missing_device_reports_usage() {
+        let err = run_config(&argv(&["show"]), false).unwrap_err();
+        assert!(err.contains("config show 需要 -d"), "{err}");
+        let err = run_config(&argv(&["set", "-f", "cfg.toml"]), false).unwrap_err();
+        assert!(err.contains("config set 需要 -d"), "{err}");
+    }
+
+    #[test]
+    fn snapshot_diff_with_missing_device_reports_usage() {
+        let err = run_snapshot(&argv(&["diff", "-d", "--verify"]), false).unwrap_err();
+        assert!(err.contains("snapshot 需要 -d"), "{err}");
     }
 }
