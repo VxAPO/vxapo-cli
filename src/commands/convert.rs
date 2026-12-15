@@ -3,7 +3,7 @@
 use super::*;
 
 /// config set：源文件内容原样写入 per-device config.toml。
-pub fn config_set(device_ref: &str, file: &str) -> Result<(), String> {
+pub fn config_set(device_ref: &str, file: &str, json: bool) -> Result<(), String> {
     let dev = resolve_device(device_ref)?;
     let src = std::fs::read_to_string(file).map_err(|e| {
         if lang() == Lang::En {
@@ -29,17 +29,34 @@ pub fn config_set(device_ref: &str, file: &str) -> Result<(), String> {
             format!("写入 config 失败：{e}")
         }
     })?;
-    if lang() == Lang::En {
-        println!("✓ Config written ({} bytes), reading back...", src.len());
-    } else {
-        println!("✓ config 已写入（{} 字节），读回校验中…", src.len());
+    if !json {
+        if lang() == Lang::En {
+            println!("✓ Config written ({} bytes), reading back...", src.len());
+        } else {
+            println!("✓ config 已写入（{} 字节），读回校验中…", src.len());
+        }
     }
-    config_show(&dev.guid)?;
+    config_show_impl(&dev.guid, false, Some(true))?;
+    if json {
+        println!(
+            "{}",
+            CliOk::new(&dev.guid, tr("config 已写入", "config written")).to_json()
+        );
+    }
     Ok(())
 }
 
 /// config show：读回文件并打印（文件级读回验证，不解析 TOML）。
 pub fn config_show(device_ref: &str) -> Result<(), String> {
+    config_show_impl(device_ref, false, None)
+}
+
+/// config show 实现：`json=true` 时输出 `{path, content}`；`quiet=true` 时只做读回校验。
+pub(crate) fn config_show_impl(
+    device_ref: &str,
+    json: bool,
+    quiet: Option<bool>,
+) -> Result<(), String> {
     let dev = resolve_device(device_ref)?;
     let path = device_config_path(&dev.guid);
     let content = match std::fs::read_to_string(&path) {
@@ -54,6 +71,13 @@ pub fn config_show(device_ref: &str) -> Result<(), String> {
             }
         }
     };
+    if json {
+        println!("{}", serde_json::json!({"path": path, "content": content}));
+        return Ok(());
+    }
+    if quiet.unwrap_or(false) {
+        return Ok(());
+    }
     println!("--- config.toml ({path}) ---");
     println!("{content}");
     // 读回一致性验证（config show 读回验证，文件级；不解析 DSP 语义）。
@@ -69,7 +93,7 @@ pub fn config_show(device_ref: &str) -> Result<(), String> {
 ///
 /// 支持 GraphicEQ / Preamp / Wide / AuralEnhancer / Reverb / Maximizer /
 /// LoudnessCorrection；不支持的命令跳过并提示手动迁移。
-pub fn config_convert(src: &str, out: Option<&str>) -> Result<(), String> {
+pub fn config_convert(src: &str, out: Option<&str>, json: bool) -> Result<(), String> {
     let text = std::fs::read_to_string(src).map_err(|e| {
         if lang() == Lang::En {
             format!("Failed to read {src}: {e}")
@@ -88,13 +112,20 @@ pub fn config_convert(src: &str, out: Option<&str>) -> Result<(), String> {
             format!("写入失败：{out_path}：{e}")
         }
     })?;
-    if lang() == Lang::En {
-        println!("✓ Converted {} -> {}", src, out_path);
+    if json {
+        println!(
+            "{}",
+            serde_json::json!({"source": src, "output": out_path, "toml": toml})
+        );
     } else {
-        println!("✓ 已转换 {} → {}", src, out_path);
+        if lang() == Lang::En {
+            println!("✓ Converted {} -> {}", src, out_path);
+        } else {
+            println!("✓ 已转换 {} → {}", src, out_path);
+        }
+        println!("--- 输出预览 ---");
+        println!("{toml}");
     }
-    println!("--- 输出预览 ---");
-    println!("{toml}");
     Ok(())
 }
 

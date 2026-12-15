@@ -175,7 +175,7 @@ pub(super) fn parse_install(
 }
 
 /// config 子命令：`config set -d <device> -f <file>` / `config show -d <device>`。
-pub(super) fn run_config(args: &[String]) -> Result<(), String> {
+pub(super) fn run_config(args: &[String], json: bool) -> Result<(), String> {
     let sub = args.first().map(|s| s.as_str()).unwrap_or("");
     if sub == "convert" {
         let src = args.get(1).map(|s| s.as_str()).unwrap_or("");
@@ -185,7 +185,7 @@ pub(super) fn run_config(args: &[String]) -> Result<(), String> {
                     .to_string(),
             );
         }
-        return commands::config_convert(src, args.get(2).map(|s| s.as_str()));
+        return commands::config_convert(src, args.get(2).map(|s| s.as_str()), json);
     }
     let (guid, file) = parse_device_file(&args[1..]);
     match sub {
@@ -193,10 +193,10 @@ pub(super) fn run_config(args: &[String]) -> Result<(), String> {
             if file.is_empty() {
                 Err("config set 需要 -f <file>".to_string())
             } else {
-                commands::config_set(&guid, &file)
+                commands::config_set(&guid, &file, json)
             }
         }
-        "show" => commands::config_show(&guid),
+        "show" => commands::config_show_impl(&guid, json, None),
         _ => Err("config 子命令：set / show / convert".to_string()),
     }
 }
@@ -205,7 +205,7 @@ pub(super) fn run_config(args: &[String]) -> Result<(), String> {
 ///
 /// `<device>` 支持 `{GUID}` 或枚举序号（与 install/uninstall 一致：序号先
 /// resolve_device 转 GUID；`{GUID}` 原样传给底层）。
-pub(super) fn run_snapshot(args: &[String]) -> Result<(), String> {
+pub(super) fn run_snapshot(args: &[String], json: bool) -> Result<(), String> {
     let sub = args.first().map(|s| s.as_str()).unwrap_or("");
     let (dev_ref, _) = parse_device_file(&args[1..]);
     if dev_ref.is_empty() {
@@ -216,9 +216,13 @@ pub(super) fn run_snapshot(args: &[String]) -> Result<(), String> {
     let guid = dev.guid;
     match sub {
         "diff" | "changes" => {
-            let diff = commands::snapshot_diff(&guid)?;
-            println!("{diff}");
-            Ok(())
+            if json {
+                commands::snapshot_diff_json(&guid)
+            } else {
+                let diff = commands::snapshot_diff(&guid)?;
+                println!("{diff}");
+                Ok(())
+            }
         }
         "restore" => commands::snapshot_restore(&guid),
         "create" | "baseline" => commands::snapshot_device(&guid, true, false),

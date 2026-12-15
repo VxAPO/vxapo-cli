@@ -442,7 +442,7 @@ pub(super) fn config_menu<R: BufRead>(reader: &mut R, guid: &str) {
                 if file.trim().is_empty() {
                     println!("{}", tr!("已取消", "Cancelled"));
                 } else {
-                    match commands::config_set(guid, file.trim()) {
+                    match commands::config_set(guid, file.trim(), false) {
                         Ok(()) => println!("{}", tr!("✓ 配置已写入", "✓ Config written")),
                         Err(e) => println!("✗ {e}"),
                     }

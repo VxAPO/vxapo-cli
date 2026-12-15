@@ -216,13 +216,14 @@ mod snapshot;
 mod status;
 mod uninstall;
 
+pub(crate) use convert::config_show_impl;
 pub use convert::{config_convert, config_set, config_show};
 pub use effects::effects_schema;
 pub use install::{
     install, preview_install, stale_cleanup, stale_fix_acl, stale_list, stale_migrate,
 };
 pub use register::register;
-pub use snapshot::{snapshot_device, snapshot_diff, snapshot_restore};
+pub use snapshot::{snapshot_device, snapshot_diff, snapshot_diff_json, snapshot_restore};
 pub use status::{list_devices, show_device_status};
 pub use uninstall::uninstall;
 

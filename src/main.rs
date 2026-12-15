@@ -97,21 +97,21 @@ fn run_subcommand(args: &[String]) -> i32 {
                 commands::uninstall(&dev, json)
             }
         }
-        "register" => commands::register(),
+        "register" => commands::register(json),
         "stale" => args::run_stale(&args[1..], json),
         "effects" => args::run_effects(&args[1..], json),
         "config" => {
             if args.len() < 3 {
                 Err("config 用法：vxapo-cli config set -d <device> -f <file> 或 config show -d <device>".to_string())
             } else {
-                args::run_config(&args[1..])
+                args::run_config(&args[1..], json)
             }
         }
         "snapshot" => {
             if args.len() < 3 {
                 Err("snapshot 用法：vxapo-cli snapshot diff -d <device> 或 snapshot restore -d <device> 或 snapshot create -d <device>".to_string())
             } else {
-                args::run_snapshot(&args[1..])
+                args::run_snapshot(&args[1..], json)
             }
         }
         "help" | "--help" | "-h" => {

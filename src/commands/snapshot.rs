@@ -151,16 +151,7 @@ fn diff_snapshots(baseline: &str, current: &str) -> SnapshotDiff {
 
 /// 基线 vs 当前 diff（`~` 修改 / `+` 新增 / `-` 删除 / 其余无变化，返回统计行文本）。
 pub fn snapshot_diff(guid: &str) -> Result<String, String> {
-    let path = snapshot_path(guid);
-    let baseline = std::fs::read_to_string(&path).map_err(|_| {
-        if lang() == Lang::En {
-            "No baseline: run install first to create a snapshot".to_string()
-        } else {
-            "无基线：先 install 建立快照".to_string()
-        }
-    })?;
-    let current = capture_snapshot(guid)?;
-    let diff = diff_snapshots(&baseline, &current);
+    let diff = compute_snapshot_diff(guid)?;
     for (k, old, new) in &diff.entries {
         match (old, new) {
             (Some(bv), Some(v)) if bv == v => println!("    {} = {}", k, v),
@@ -176,21 +167,55 @@ pub fn snapshot_diff(guid: &str) -> Result<String, String> {
             (None, None) => {}
         }
     }
-    let SnapshotDiff {
-        adds,
-        dels,
-        mods,
-        same,
-        ..
-    } = diff;
-    if lang() == Lang::En {
-        Ok(format!(
-            "Changes: +{adds} added / -{dels} deleted / ~{mods} modified / {same} unchanged"
-        ))
-    } else {
-        Ok(format!(
-            "变更：+{adds} 新增 / -{dels} 删除 / ~{mods} 修改 / {same} 无变化"
-        ))
+    Ok(diff.summary())
+}
+
+/// 快照 diff 的 JSON 形状：`{entries: [{key, baseline, current}], summary}`。
+pub fn snapshot_diff_json(guid: &str) -> Result<(), String> {
+    let diff = compute_snapshot_diff(guid)?;
+    let entries: Vec<serde_json::Value> = diff
+        .entries
+        .iter()
+        .map(|(k, old, new)| serde_json::json!({"key": k, "baseline": old, "current": new}))
+        .collect();
+    println!(
+        "{}",
+        serde_json::json!({"entries": entries, "summary": diff.summary()})
+    );
+    Ok(())
+}
+
+/// 读取基线并计算 diff（纯计算与 I/O 在此，打印在调用方）。
+fn compute_snapshot_diff(guid: &str) -> Result<SnapshotDiff, String> {
+    let path = snapshot_path(guid);
+    let baseline = std::fs::read_to_string(&path).map_err(|_| {
+        if lang() == Lang::En {
+            "No baseline: run install first to create a snapshot".to_string()
+        } else {
+            "无基线：先 install 建立快照".to_string()
+        }
+    })?;
+    let current = capture_snapshot(guid)?;
+    Ok(diff_snapshots(&baseline, &current))
+}
+
+impl SnapshotDiff {
+    /// 统计行文本（按语言）。
+    fn summary(&self) -> String {
+        let SnapshotDiff {
+            adds,
+            dels,
+            mods,
+            same,
+            ..
+        } = self;
+        if lang() == Lang::En {
+            format!(
+                "Changes: +{adds} added / -{dels} deleted / ~{mods} modified / {same} unchanged"
+            )
+        } else {
+            format!("变更：+{adds} 新增 / -{dels} 删除 / ~{mods} 修改 / {same} 无变化")
+        }
     }
 }
 
