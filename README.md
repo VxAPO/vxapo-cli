@@ -115,7 +115,7 @@ vxapo-cli uninstall -d 0
 ## 8 · 测试
 
 ```bash
-cargo test --workspace   # vxapo-cli 70 个测试 + vxapo-protocol 15 个测试
+cargo test --workspace   # vxapo-cli 78 个测试 + vxapo-protocol 15 个测试
 ```
 
 ## 9 · 设计参考与致谢
@@ -267,7 +267,7 @@ vxapo-cli uninstall -d 0
 ## 8 · Tests
 
 ```bash
-cargo test --workspace   # vxapo-cli 70 tests + vxapo-protocol 15 tests
+cargo test --workspace   # vxapo-cli 78 tests + vxapo-protocol 15 tests
 ```
 
 ## 9 · Design references and acknowledgments
