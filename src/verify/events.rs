@@ -50,8 +50,11 @@ pub(crate) fn append_progress(progress_file: Option<&Path>, line: &str) {
 }
 
 /// 阶段进度事件（pre-verify 步骤也上报，便于定位卡点）。
-/// stdout 始终输出；progress 文件存在时同时追加。
+/// 仅在提供 progress 文件时输出（stdout + 文件各一行）；无 progress 文件时不污染 stdout。
 pub(crate) fn emit_phase(progress_file: Option<&Path>, name: &str) {
+    if progress_file.is_none() {
+        return;
+    }
     let line = serialize_event(&InstallProgressEvent::Phase {
         name: name.to_string(),
     });
@@ -64,4 +67,34 @@ pub(crate) fn trace_emit(progress_file: &Option<PathBuf>, event: serde_json::Val
     let line = event.to_string();
     println!("{line}");
     append_progress(progress_file.as_deref(), &line);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn append_progress_creates_file_and_appends_lines() {
+        let dir = std::env::temp_dir().join(format!("vxapo-cli-events-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("progress.jsonl");
+        append_progress(Some(&path), "{\"event\":\"phase\"}");
+        append_progress(Some(&path), "{\"event\":\"complete\"}");
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert_eq!(lines[0], "{\"event\":\"phase\"}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn emit_phase_without_progress_file_writes_no_file() {
+        let dir = std::env::temp_dir().join(format!("vxapo-cli-nofile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        emit_phase(None, "admin");
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
