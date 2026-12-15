@@ -1,9 +1,18 @@
 //! commands/install.rs — 安装编排（含旧 GUID 残留处理）
 
-use super::register::*;
-use super::snapshot::*;
-use super::status::*;
-use super::*;
+use std::path::Path;
+
+use vxapo_driver::{InstallConfig, device_config_path, enumerate_devices, install_endpoint};
+use vxapo_protocol::CliOk;
+
+use crate::i18n::{Lang, lang, tr};
+use crate::verify::emit_phase;
+
+use super::admin::require_admin;
+use super::device::{DeviceRef, find_device_by_guid, resolve_device, resolve_device_in};
+use super::register::auto_register_driver;
+use super::snapshot::snapshot_device;
+use super::status::slot_friendly;
 
 /// 安装前预览：设备 + 5 槽位占用摘要（交互菜单安装前展示）。
 ///
