@@ -149,3 +149,95 @@ pub const VAL_SFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},5";
 pub const VAL_MFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},6";
 pub const VAL_EFX: &str = "{d04e05a6-594b-4fb6-a80d-01af5eed7d1d},7";
 pub const VAL_FLAGS: &str = "{b3f8fa53-0004-438e-9003-51a46e139bfc},9";
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn utf16(s: &str) -> Vec<u8> {
+        let mut b: Vec<u8> = s.encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        b.extend_from_slice(&[0, 0]);
+        b
+    }
+
+    #[test]
+    fn parse_utf16_bytes_reads_until_nul() {
+        assert_eq!(
+            parse_utf16_bytes(&utf16("Speakers")),
+            Some("Speakers".into())
+        );
+        assert_eq!(parse_utf16_bytes(&[0u8, 0]), None);
+        assert_eq!(parse_utf16_bytes(&[]), None);
+    }
+
+    #[test]
+    fn parse_multi_utf16_joins_strings() {
+        let mut data = utf16("A");
+        data.extend_from_slice(&utf16("B"));
+        data.extend_from_slice(&[0, 0]);
+        assert_eq!(parse_multi_utf16(&data).as_deref(), Some("A | B"));
+        assert_eq!(parse_multi_utf16(&[0, 0, 0, 0]), None);
+    }
+
+    #[test]
+    fn parse_prop_string_reads_lpwstr_and_lpstr() {
+        let mut lpwstr = vec![31u8, 0, 0, 0];
+        let mut chars: Vec<u8> = "Hi".encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
+        chars.extend_from_slice(&[0, 0]);
+        lpwstr.extend_from_slice(&(chars.len() as u32).to_le_bytes());
+        lpwstr.extend_from_slice(&chars);
+        assert_eq!(parse_prop_string(&lpwstr).as_deref(), Some("Hi"));
+
+        let mut lpstr = vec![30u8, 0, 0, 0];
+        lpstr.extend_from_slice(&3u32.to_le_bytes());
+        lpstr.extend_from_slice(b"Hi\0");
+        assert_eq!(parse_prop_string(&lpstr).as_deref(), Some("Hi"));
+
+        assert_eq!(parse_prop_string(&[0u8; 4]), None);
+        assert_eq!(parse_prop_string(&[1u8, 0, 0, 0, 0, 0, 0, 0]), None);
+    }
+
+    #[test]
+    fn parse_waveformatex_reads_pcm_and_extensible() {
+        let mut pcm = vec![1u8, 0]; // PCM
+        pcm.extend_from_slice(&2u16.to_le_bytes()); // channels
+        pcm.extend_from_slice(&48_000u32.to_le_bytes()); // sample rate
+        pcm.extend_from_slice(&0u32.to_le_bytes()); // avg bytes
+        pcm.extend_from_slice(&4u16.to_le_bytes()); // block align
+        pcm.extend_from_slice(&16u16.to_le_bytes()); // bits
+        assert_eq!(
+            parse_waveformatex(&pcm),
+            Some((Some(48_000), Some(2), Some(16), None))
+        );
+
+        let mut ext = pcm.clone();
+        ext[0..2].copy_from_slice(&0xFFFEu16.to_le_bytes());
+        ext.resize(40, 0);
+        ext[20..24].copy_from_slice(&0x3u32.to_le_bytes());
+        assert_eq!(
+            parse_waveformatex(&ext),
+            Some((Some(48_000), Some(2), Some(16), Some(3)))
+        );
+    }
+
+    #[test]
+    fn parse_waveformatex_rejects_invalid_and_accepts_prop_blob_offset() {
+        assert_eq!(parse_waveformatex(&[]), None);
+        let mut bad = vec![0u8; 16];
+        bad[2..4].copy_from_slice(&0u16.to_le_bytes());
+        assert_eq!(parse_waveformatex(&bad), None);
+        // 属性串带 8 字节 PROPVARIANT 头时，偏移 8 处解析。
+        let mut pcm = vec![1u8, 0];
+        pcm.extend_from_slice(&2u16.to_le_bytes());
+        pcm.extend_from_slice(&44_100u32.to_le_bytes());
+        pcm.extend_from_slice(&0u32.to_le_bytes());
+        pcm.extend_from_slice(&4u16.to_le_bytes());
+        pcm.extend_from_slice(&16u16.to_le_bytes());
+        let mut blob = vec![0u8; 8];
+        blob.extend_from_slice(&pcm);
+        assert_eq!(
+            parse_waveformatex(&blob),
+            Some((Some(44_100), Some(2), Some(16), None))
+        );
+    }
+}
