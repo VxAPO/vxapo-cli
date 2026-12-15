@@ -1,17 +1,21 @@
 //! commands/snapshot.rs — 安装快照建立/对比/恢复
 
+mod baseline;
 mod diff;
+#[cfg(test)]
+mod tests;
 
 use std::path::Path;
 
 use vxapo_driver::{
-    ChildApoKind, child_apo_key_exists, enumerate_devices, read_child_apo_guid, snapshot_dir,
-    uninstall_endpoint,
+    ChildApoKind, child_apo_key_exists, enumerate_devices, read_child_apo_guid,
+    restore_snapshot_baseline, snapshot_dir,
 };
 
 use crate::i18n::{Lang, lang};
 
 use super::admin::require_admin;
+use baseline::{format_restore_report, load_baseline_slots, no_baseline_error};
 use diff::{SnapshotDiff, diff_snapshots, print_diff};
 
 /// 快照文件路径：`{driver snapshot_dir}\{guid}.json`（目录与 driver 迁移备份共用）。
@@ -145,32 +149,24 @@ pub fn snapshot_diff_json(guid: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// snapshot restore：卸载 VxAPO 并清空槽位/安装信息区。
-/// 基线文件仅用于 `snapshot diff` 对照；本命令不读取基线内容，不重建基线中的槽位值。
+/// snapshot restore：先卸载 VxAPO，再按基线把第三方 GUID 写回当前为空的槽位。
+///
+/// 恢复范围是 FxProperties 的 5 个槽位占用；Child APOs 信息区、ProcessingModes、
+/// 配置开关保持卸载后的状态。VxAPO 基线槽位跳过并提示 install，冲突槽位保留现状。
+/// 基线文件保留供 `snapshot diff` 对照。
 pub fn snapshot_restore(guid: &str) -> Result<(), String> {
     require_admin()?;
-    if !snapshot_exists(guid) {
+    let path = snapshot_path(guid);
+    let Some(slots) = load_baseline_slots(Path::new(&path))? else {
+        return Err(no_baseline_error(lang()));
+    };
+    let report = restore_snapshot_baseline(guid, &slots).map_err(|e| {
         if lang() == Lang::En {
-            return Err("No baseline to restore".to_string());
+            format!("Restore failed: {e}")
         } else {
-            return Err("无基线可恢复".to_string());
-        }
-    }
-    uninstall_endpoint(guid).map_err(|e| {
-        if lang() == Lang::En {
-            format!("Restore failed (uninstall): {e}")
-        } else {
-            format!("恢复失败（uninstall）：{e}")
+            format!("恢复失败：{e}")
         }
     })?;
-    if lang() == Lang::En {
-        println!(
-            "✓ Slots cleared and childApoPath removed (the baseline file is kept for snapshot diff). Run install to return to installed state."
-        );
-    } else {
-        println!(
-            "✓ 已清空槽位并删除 childApoPath（基线文件保留供 snapshot diff 对照）。如需回到安装态，请 install。"
-        );
-    }
+    println!("{}", format_restore_report(&report, lang()));
     Ok(())
 }
