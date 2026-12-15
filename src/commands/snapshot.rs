@@ -12,8 +12,8 @@ pub(super) fn snapshot_exists(guid: &str) -> bool {
 }
 
 /// 捕获设备注册表状态（FxProperties 5 槽位 + childApoPath + DisableEnhancements），不含 config。
-/// `replace=true`：安装前建立/替换基线。
-pub fn snapshot_device(guid: &str, replace: bool) -> Result<(), String> {
+/// `replace=true`：安装前建立/替换基线；`quiet=true` 时不打印成功行（`--json` 与验证事件流用）。
+pub fn snapshot_device(guid: &str, replace: bool, quiet: bool) -> Result<(), String> {
     let path = snapshot_path(guid);
     if !replace && Path::new(&path).exists() {
         return Ok(()); // 基线保持：不覆盖已有快照
@@ -35,10 +35,12 @@ pub fn snapshot_device(guid: &str, replace: bool) -> Result<(), String> {
             format!("写快照失败：{e}")
         }
     })?;
-    if lang() == Lang::En {
-        println!("✓ Snapshot saved: {path}");
-    } else {
-        println!("✓ 快照已保存：{path}");
+    if !quiet {
+        if lang() == Lang::En {
+            println!("✓ Snapshot saved: {path}");
+        } else {
+            println!("✓ 快照已保存：{path}");
+        }
     }
     Ok(())
 }

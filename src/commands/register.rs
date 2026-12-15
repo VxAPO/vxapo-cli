@@ -10,7 +10,7 @@ use super::*;
 /// 使 CLSID → DLL 路径绑定就绪。
 ///
 /// 找不到 DLL 不阻塞（可能已由安装器/regsvr32 预注册，verify 通过即可）。
-pub(super) fn auto_register_driver() -> Result<(), String> {
+pub(super) fn auto_register_driver(quiet: bool) -> Result<(), String> {
     let exe_dir = std::env::current_exe()
         .ok()
         .and_then(|p| p.parent().map(|p| p.to_path_buf()))
@@ -42,25 +42,29 @@ pub(super) fn auto_register_driver() -> Result<(), String> {
         String::new()
     };
     if dll_path.is_empty() {
-        if lang() == Lang::En {
-            println!(
-                "  ⚠ {} not found (skipping auto-register - no problem if already registered by installer/regsvr32)",
-                dll_candidates[0].display()
-            );
-        } else {
-            println!(
-                "  ⚠ 未找到 {}（跳过自动注册——已由安装器/regsvr32 注册则无碍）",
-                dll_candidates[0].display()
-            );
+        if !quiet {
+            if lang() == Lang::En {
+                println!(
+                    "  ⚠ {} not found (skipping auto-register - no problem if already registered by installer/regsvr32)",
+                    dll_candidates[0].display()
+                );
+            } else {
+                println!(
+                    "  ⚠ 未找到 {}（跳过自动注册——已由安装器/regsvr32 注册则无碍）",
+                    dll_candidates[0].display()
+                );
+            }
         }
         return Ok(());
     }
     let hr = register_apo_with_path(&dll_path);
     if hr.0 == 0 {
-        if lang() == Lang::En {
-            println!("  ✓ Global APO registration refreshed: {dll_path}");
-        } else {
-            println!("  ✓ 已刷新全局 APO 注册：{dll_path}");
+        if !quiet {
+            if lang() == Lang::En {
+                println!("  ✓ Global APO registration refreshed: {dll_path}");
+            } else {
+                println!("  ✓ 已刷新全局 APO 注册：{dll_path}");
+            }
         }
     } else {
         if lang() == Lang::En {
@@ -78,10 +82,12 @@ pub(super) fn auto_register_driver() -> Result<(), String> {
     match check {
         Ok(k) => match k.read_sz_value("") {
             Ok(p) => {
-                if lang() == Lang::En {
-                    println!("  ✓ CLSID->DLL binding confirmed: {p}");
-                } else {
-                    println!("  ✓ CLSID→DLL 绑定确认：{p}");
+                if !quiet {
+                    if lang() == Lang::En {
+                        println!("  ✓ CLSID->DLL binding confirmed: {p}");
+                    } else {
+                        println!("  ✓ CLSID→DLL 绑定确认：{p}");
+                    }
                 }
             }
             Err(e) => {
@@ -108,10 +114,12 @@ pub(super) fn auto_register_driver() -> Result<(), String> {
         &ae_path,
     ) {
         Ok(_) => {
-            if lang() == Lang::En {
-                println!("  ✓ AudioEngine APO registration confirmed: {ae_path}");
-            } else {
-                println!("  ✓ AudioEngine APO 注册键确认：{ae_path}");
+            if !quiet {
+                if lang() == Lang::En {
+                    println!("  ✓ AudioEngine APO registration confirmed: {ae_path}");
+                } else {
+                    println!("  ✓ AudioEngine APO 注册键确认：{ae_path}");
+                }
             }
         }
         Err(e) => {
@@ -140,5 +148,5 @@ pub(super) fn driver_binding_exists() -> bool {
 
 /// 注册随包 driver DLL 的 CLSID 绑定（NSIS 安装后调用；幂等）。
 pub fn register() -> Result<(), String> {
-    auto_register_driver()
+    auto_register_driver(false)
 }

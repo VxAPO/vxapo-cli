@@ -221,7 +221,7 @@ pub(super) fn run_snapshot(args: &[String]) -> Result<(), String> {
             Ok(())
         }
         "restore" => commands::snapshot_restore(&guid),
-        "create" | "baseline" => commands::snapshot_device(&guid, true),
+        "create" | "baseline" => commands::snapshot_device(&guid, true, false),
         _ => Err("snapshot 子命令：diff / restore / create".to_string()),
     }
 }

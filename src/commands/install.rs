@@ -87,8 +87,9 @@ pub fn install(
 
     // 快照基线（安装前建立/替换；只注册表，config 不属 CLI 快照）。
     emit_phase(progress_file, "snapshot");
-    if let Err(e) = snapshot_device(&dev.guid, true) {
-        if !json {
+    let quiet = json || verify;
+    if let Err(e) = snapshot_device(&dev.guid, true, quiet) {
+        if !quiet {
             if lang() == Lang::En {
                 println!("⚠ Snapshot creation failed (continuing): {e}");
             } else {
@@ -101,13 +102,13 @@ pub fn install(
     // 旧机器可能已有 CLSID→DLL 绑定，但 AudioEngine\AudioProcessingObjects 键
     // 是缺字段/缺 MaxInstances 的旧注册，只按「绑定存在」跳过会继续拒载。
     emit_phase(progress_file, "register");
-    auto_register_driver()?;
+    auto_register_driver(quiet)?;
 
     if verify {
         // 先确保 config.toml 存在（缺省自动导入），再进入验证流程，
         // 使验证通过时的状态即最终可用状态。
         emit_phase(progress_file, "config");
-        ensure_default_config(&dev, json);
+        ensure_default_config(&dev, quiet);
         emit_phase(progress_file, "verify");
         crate::verify::install_verify(&dev, &config, timeout_secs, progress_file)
     } else {
@@ -153,7 +154,7 @@ pub fn install(
         }
         let _ = vxapo_driver::restart_audio_service_wait(10, 15);
 
-        ensure_default_config(&dev, json);
+        ensure_default_config(&dev, quiet);
         Ok(())
     }
 }
