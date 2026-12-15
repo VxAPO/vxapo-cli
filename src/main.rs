@@ -4,7 +4,7 @@
 //! - **无参数启动**（双击 release exe / 直接运行）→ 进入**交互式终端菜单**（模式选择）：
 //!   1. **查看模式**：自研枚举（probe）+ 槽位/格式/增强详细诊断（保留 CLI 自身能力）
 //!   2. **Driver 模式**：install 层操作（list 版本/模式/槽位/失守 + install/uninstall/config/snapshot）
-//!   模式内 `exit` 可回退到模式选择。
+//!      模式内 `exit` 可回退到模式选择。
 //! - **带子命令参数** → 命令行自动化（脚本/自动化场景）：
 //!   vxapo-cli install -d <device> / config set / snapshot diff 等
 
