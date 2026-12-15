@@ -83,7 +83,7 @@ fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &
             (Some(a), None) => a.clone(),
             (None, Some(b)) => b.clone(),
             (None, None) => {
-                let short = &guid[..std::cmp::min(16, guid.len())];
+                let short: String = guid.chars().take(16).collect();
                 format!("Unknown ({short})")
             }
         };
