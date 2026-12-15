@@ -1,25 +1,39 @@
 //! tui.rs — 交互式菜单（语言选择 / 端点浏览 / 驱动面板 / 安装引导）
 
+use std::io::BufRead;
+
 use super::*;
 
-/// 选择界面语言，然后进入模式选择。
-pub(super) fn choose_language() {
+/// 选择界面语言；EOF 返回 `false`（调用方直接退出交互模式）。
+pub(super) fn choose_language<R: BufRead>(reader: &mut R) -> bool {
     println!("VxAPO CLI");
     println!("================================\n");
     println!("Select language / 选择语言:");
     println!("  [1] English");
     println!("  [2] 中文");
     print!("> ");
-    match read_line().as_str() {
-        "1" => set_lang(Lang::En),
-        _ => set_lang(Lang::Zh),
+    match read_line_from(reader) {
+        Some(input) if input == "1" => set_lang(Lang::En),
+        Some(_) => set_lang(Lang::Zh),
+        None => return false,
     }
     println!();
+    true
 }
 
 /// 模式选择层：1 查看模式 / 2 Driver 模式 / q 退出。
 pub(super) fn interactive() {
-    choose_language();
+    let stdin = std::io::stdin();
+    let mut reader = stdin.lock();
+    interactive_with(&mut reader);
+}
+
+/// 交互模式主循环（可注入 reader，供单元测试验证 EOF 退出）。
+pub(super) fn interactive_with<R: BufRead>(reader: &mut R) {
+    if !choose_language(reader) {
+        println!("{}", tr!("再见。", "Goodbye."));
+        return;
+    }
 
     println!(
         "{}",
@@ -48,9 +62,12 @@ pub(super) fn interactive() {
         );
         println!("  [q] {}", tr!("退出", "Quit"));
         print!("> ");
-        match read_line().as_str() {
-            "1" => viewer_mode(),
-            "2" => driver_mode(),
+        let Some(input) = read_line_from(reader) else {
+            break;
+        };
+        match input.as_str() {
+            "1" => viewer_mode(reader),
+            "2" => driver_mode(reader),
             "q" | "quit" | "exit" => break,
             _ => println!(
                 "{}",
@@ -63,7 +80,7 @@ pub(super) fn interactive() {
 
 /// 查看模式：probe 自身全量枚举（active、去重、格式）+ 设备详情诊断。
 /// `exit` 返回模式选择。
-pub(super) fn viewer_mode() {
+pub(super) fn viewer_mode<R: BufRead>(reader: &mut R) {
     let mut app = App::new();
     loop {
         app.refresh();
@@ -89,13 +106,16 @@ pub(super) fn viewer_mode() {
             tr!("回模式选择", "back to mode selection")
         );
         print!("> ");
-        match read_line().as_str() {
+        let Some(input) = read_line_from(reader) else {
+            break;
+        };
+        match input.as_str() {
             "q" | "quit" | "exit" => break,
             "r" | "refresh" => continue,
             input => {
                 if let Ok(idx) = input.parse::<usize>() {
                     if let Some(ep) = app.endpoints.get(idx) {
-                        if viewer_detail(ep) {
+                        if viewer_detail(reader, ep) {
                             break;
                         }
                         continue;
@@ -108,7 +128,7 @@ pub(super) fn viewer_mode() {
 }
 
 /// 设备详情页（查看模式）。返回 true=回模式选择。
-pub(super) fn viewer_detail(ep: &endpoint::Endpoint) -> bool {
+pub(super) fn viewer_detail<R: BufRead>(reader: &mut R, ep: &endpoint::Endpoint) -> bool {
     display::print_detail_header(ep);
     println!(
         "  [b] {}  [q] {}",
@@ -116,14 +136,14 @@ pub(super) fn viewer_detail(ep: &endpoint::Endpoint) -> bool {
         tr!("回模式选择", "back to mode selection")
     );
     print!("> ");
-    match read_line().as_str() {
-        "q" | "quit" | "exit" => true,
-        _ => false,
-    }
+    matches!(
+        read_line_from(reader).as_deref(),
+        None | Some("q" | "quit" | "exit")
+    )
 }
 
 /// Driver 模式：install 层设备列表 + 设备操作菜单。
-pub(super) fn driver_mode() {
+pub(super) fn driver_mode<R: BufRead>(reader: &mut R) {
     loop {
         match commands::list_devices(false) {
             Ok(()) => {}
@@ -137,11 +157,14 @@ pub(super) fn driver_mode() {
         );
         println!("  [q] {}", tr!("回模式选择", "back to mode selection"));
         print!("> ");
-        match read_line().as_str() {
+        let Some(input) = read_line_from(reader) else {
+            break;
+        };
+        match input.as_str() {
             "q" | "quit" | "exit" => break,
             input => {
                 if let Ok(idx) = input.parse::<usize>() {
-                    if driver_device_menu(&idx) {
+                    if driver_device_menu(reader, &idx) {
                         break;
                     }
                     continue;
@@ -155,7 +178,7 @@ pub(super) fn driver_mode() {
 /// 设备子菜单（Driver 模式）：install/uninstall/config/snapshot/转储。
 ///
 /// 返回：`true` = 用户按 `q` 回模式选择；`false` = 返回设备列表（b）。
-pub(super) fn driver_device_menu(dev_idx: &usize) -> bool {
+pub(super) fn driver_device_menu<R: BufRead>(reader: &mut R, dev_idx: &usize) -> bool {
     let dev = match resolve_device_ref(*dev_idx) {
         Ok(d) => d,
         Err(e) => {
@@ -192,14 +215,17 @@ pub(super) fn driver_device_menu(dev_idx: &usize) -> bool {
             tr!("回模式选择", "Back to mode selection")
         );
         print!("> ");
-        match read_line().as_str() {
+        let Some(input) = read_line_from(reader) else {
+            return true;
+        };
+        match input.as_str() {
             "b" | "" => return false,
             "q" | "quit" | "exit" => return true,
             "h" | "help" | "--help" => {
                 print_help();
                 println!();
             }
-            "i" => install_and_guide(&dev, *dev_idx),
+            "i" => install_and_guide(reader, &dev, *dev_idx),
             "u" => match commands::uninstall(&dev.guid, false) {
                 Ok(()) => println!("{}", tr!("✓ 卸载完成", "✓ Uninstall complete")),
                 Err(e) => {
@@ -211,7 +237,7 @@ pub(super) fn driver_device_menu(dev_idx: &usize) -> bool {
                     );
                 }
             },
-            "c" => config_menu(&dev.guid),
+            "c" => config_menu(reader, &dev.guid),
             "p" => match commands::snapshot_diff(&dev.guid) {
                 Ok(diff) => println!("{diff}"),
                 Err(e) => println!("✗ {e}"),
@@ -299,7 +325,11 @@ pub(super) fn driver_device_menu(dev_idx: &usize) -> bool {
 }
 
 /// 安装并引导（交互模式）。
-pub(super) fn install_and_guide(dev: &commands::DeviceRef, dev_idx: usize) {
+pub(super) fn install_and_guide<R: BufRead>(
+    reader: &mut R,
+    dev: &commands::DeviceRef,
+    dev_idx: usize,
+) {
     println!(
         "  {} [{dev_idx}] {}…",
         tr!("正在准备安装到", "Preparing to install to"),
@@ -329,8 +359,11 @@ pub(super) fn install_and_guide(dev: &commands::DeviceRef, dev_idx: usize) {
         tr!("回车=保留", "Enter=keep")
     );
     let _ = std::io::stdout().flush();
-    let keep = read_line();
-    let keep_child = keep.trim().to_ascii_lowercase() != "n";
+    let Some(keep) = read_line_from(reader) else {
+        println!("{}", tr!("已取消。", "Cancelled."));
+        return;
+    };
+    let keep_child = !keep.trim().eq_ignore_ascii_case("n");
 
     print!(
         "  {}？{} / q {} > ",
@@ -339,8 +372,11 @@ pub(super) fn install_and_guide(dev: &commands::DeviceRef, dev_idx: usize) {
         tr!("取消", "cancel")
     );
     let _ = std::io::stdout().flush();
-    let confirm = read_line();
-    if confirm.trim().to_ascii_lowercase() == "q" {
+    let Some(confirm) = read_line_from(reader) else {
+        println!("{}", tr!("已取消。", "Cancelled."));
+        return;
+    };
+    if confirm.trim().eq_ignore_ascii_case("q") {
         println!("{}", tr!("已取消。", "Cancelled."));
         return;
     }
@@ -371,7 +407,7 @@ pub(super) fn install_and_guide(dev: &commands::DeviceRef, dev_idx: usize) {
 }
 
 /// 配置子菜单：config show / config set。
-pub(super) fn config_menu(guid: &str) {
+pub(super) fn config_menu<R: BufRead>(reader: &mut R, guid: &str) {
     loop {
         println!("\n--- {} ---", tr!("配置管理", "Config management"));
         println!(
@@ -381,7 +417,10 @@ pub(super) fn config_menu(guid: &str) {
         );
         println!("  [b] {}", tr!("返回设备菜单", "Back to device menu"));
         print!("> ");
-        match read_line().as_str() {
+        let Some(input) = read_line_from(reader) else {
+            break;
+        };
+        match input.as_str() {
             "b" | "" => break,
             "s" => match commands::config_show(guid) {
                 Ok(()) => {}
@@ -396,7 +435,10 @@ pub(super) fn config_menu(guid: &str) {
                     )
                 );
                 let _ = std::io::stdout().flush();
-                let file = read_line();
+                let Some(file) = read_line_from(reader) else {
+                    println!("{}", tr!("已取消", "Cancelled"));
+                    break;
+                };
                 if file.trim().is_empty() {
                     println!("{}", tr!("已取消", "Cancelled"));
                 } else {
@@ -411,32 +453,25 @@ pub(super) fn config_menu(guid: &str) {
     }
 }
 
-/// 读一行输入（trim 后返回）。
+/// 读一行输入（trim 后返回）；EOF 或读取失败返回 `None`。
 ///
-/// 输入被重定向关闭（EOF）或读取失败时给出双语提示并返回空串，菜单按「返回上一级」
-/// 处理，不会因 stdin 异常 panic。
-pub(super) fn read_line() -> String {
+/// 所有菜单在 `None` 时返回上一级；`interactive_with` 收到 `None` 即退出并打印 Goodbye。
+pub(super) fn read_line_from<R: BufRead>(reader: &mut R) -> Option<String> {
     // flush 失败不影响读取（stdout 已关闭时也没有可写的提示）。
     let _ = std::io::stdout().flush();
     let mut input = String::new();
-    match std::io::stdin().read_line(&mut input) {
-        Ok(0) => {
-            if lang() == Lang::En {
-                println!("(stdin closed - leaving interactive menu)");
-            } else {
-                println!("（标准输入已关闭——退出交互菜单）");
-            }
-        }
-        Ok(_) => {}
+    match reader.read_line(&mut input) {
+        Ok(0) => None,
+        Ok(_) => Some(input.trim().to_string()),
         Err(e) => {
             if lang() == Lang::En {
                 eprintln!("✗ Failed to read input: {e}");
             } else {
                 eprintln!("✗ 读取输入失败：{e}");
             }
+            None
         }
     }
-    input.trim().to_string()
 }
 
 // ══════════════════════════════════════════════════════════════════════════════
@@ -446,4 +481,42 @@ pub(super) fn read_line() -> String {
 /// 按枚举序号解析设备三元组（交互菜单用，避免每次 resolve 都枚举）。
 pub(super) fn resolve_device_ref(idx: usize) -> Result<commands::DeviceRef, String> {
     commands::resolve_device(&idx.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Cursor;
+
+    #[test]
+    fn read_line_from_returns_none_at_eof() {
+        let mut reader = Cursor::new(Vec::<u8>::new());
+        assert_eq!(read_line_from(&mut reader), None);
+    }
+
+    #[test]
+    fn read_line_from_trims_and_then_reports_eof() {
+        let mut reader = Cursor::new(b"  q  \n".to_vec());
+        assert_eq!(read_line_from(&mut reader).as_deref(), Some("q"));
+        assert_eq!(read_line_from(&mut reader), None);
+    }
+
+    #[test]
+    fn interactive_exits_when_stdin_closes_before_language_choice() {
+        let mut reader = Cursor::new(Vec::<u8>::new());
+        interactive_with(&mut reader);
+    }
+
+    #[test]
+    fn interactive_exits_on_eof_at_mode_selection() {
+        let mut reader = Cursor::new(b"2\n".to_vec());
+        // 语言选中文，模式层立即 EOF → 退出。
+        interactive_with(&mut reader);
+    }
+
+    #[test]
+    fn config_menu_exits_on_eof() {
+        let mut reader = Cursor::new(Vec::<u8>::new());
+        config_menu(&mut reader, "{00000000-0000-0000-0000-000000000000}");
+    }
 }
