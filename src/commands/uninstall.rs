@@ -15,11 +15,13 @@ pub fn uninstall(device_ref: &str, json: bool) -> Result<(), String> {
             return stale_cleanup(&dev.guid, json);
         }
     }
-    if !snapshot_exists(&dev.guid) {
+    // 快照只用于卸载后的 diff 展示：缺失时跳过 diff 继续卸载。
+    let has_snapshot = snapshot_exists(&dev.guid);
+    if !has_snapshot && !json {
         if lang() == Lang::En {
-            return Err("No baseline to compare - snapshot does not exist (run install first to create one)".to_string());
+            println!("  ⚠ No baseline snapshot found; uninstalling without change summary.");
         } else {
-            return Err("无基线可对比——快照不存在（先 install 建立基线）".to_string());
+            println!("  ⚠ 未找到基线快照，卸载后不输出变更统计。");
         }
     }
     // 卸载前先让 audiodg 退出：**不是为了"能删槽位值"**（写/删 FxProperties 值只需
@@ -125,7 +127,7 @@ pub fn uninstall(device_ref: &str, json: bool) -> Result<(), String> {
         println!("{}", CliOk::new(&dev.guid, message).to_json());
     } else {
         print!("✓ 已卸载 {}。", dev.guid);
-        if let Ok(diff) = snapshot_diff(&dev.guid) {
+        if has_snapshot && let Ok(diff) = snapshot_diff(&dev.guid) {
             if lang() == Lang::En {
                 println!("  Change summary: {diff}");
             } else {
