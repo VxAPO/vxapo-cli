@@ -9,6 +9,7 @@
 //! 事件输出：每行一条 JSON，同时打 stdout 与 `--progress-file`（App 提权路径读取）。
 
 mod events;
+mod fail;
 mod pipe;
 mod pipe_reg;
 mod rollback;
@@ -26,22 +27,21 @@ use vxapo_driver::{
 };
 use vxapo_protocol::{CliOk, InstallProgressEvent, ServiceAction};
 
-use crate::commands::DeviceRef;
 use crate::i18n::tr;
 use crate::mode::mode_str;
 
-use events::append_progress;
 pub(crate) use events::{EventSink, emit_phase};
-use rollback::{capture_pre_install_slots, rollback_install};
+
+use crate::commands::DeviceRef;
+use fail::fail_verify;
+use rollback::capture_pre_install_slots;
 use score::{mode_order, score_of};
 use session::{PipeVerifyInput, run_pipe_verify};
-use watchdog::{
-    Watchdog, compute_deadline, effective_timeout_secs, should_rollback, watchdog_secs,
-};
+use watchdog::{Watchdog, compute_deadline, effective_timeout_secs, watchdog_secs};
 
 /// 阶段超时（秒）：安装必须快速给出结果，失败时同样及时返回。
 const STOP_TIMEOUT_SECS: u32 = 3;
-const START_TIMEOUT_SECS: u32 = 5;
+pub(super) const START_TIMEOUT_SECS: u32 = 5;
 /// 服务 RUNNING 后等待音频引擎就绪的静默时间（毫秒），降低触发时阻塞概率。
 const POST_SERVICE_SETTLE_MS: u64 = 300;
 
@@ -237,34 +237,4 @@ pub(crate) fn install_verify(
         )
         .to_string(),
     )
-}
-
-/// 统一失败路径：按条件回滚、确保音频服务运行、发 `Complete{success:false}`，再返回错误。
-#[allow(clippy::too_many_arguments)]
-fn fail_verify(
-    dev: &DeviceRef,
-    sink: &mut EventSink,
-    saved_slots: &[(String, vxapo_driver::RegValue)],
-    attempts: u32,
-    wrote_any: bool,
-    best_mode: Option<InstallMode>,
-    best_score: u32,
-    message: String,
-) -> Result<(), String> {
-    if should_rollback(attempts, wrote_any) {
-        for warning in rollback_install(&dev.guid, saved_slots) {
-            append_progress(sink.progress_file(), &format!("⚠ {warning}"));
-        }
-    }
-    let _ = vxapo_driver::start_audio_service_with_dependents(START_TIMEOUT_SECS);
-    let _ = vxapo_driver::ensure_audio_service_running();
-    sink.emit(InstallProgressEvent::Complete {
-        success: false,
-        mode: None,
-        score: None,
-        attempts,
-        best_mode: best_mode.map(|m| mode_str(m).to_string()),
-        best_score: Some(best_score),
-    });
-    Err(message)
 }
