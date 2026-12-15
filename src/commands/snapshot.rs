@@ -191,6 +191,36 @@ pub fn snapshot_diff(guid: &str) -> Result<String, String> {
     }
 }
 
+/// snapshot restore：卸载 VxAPO 并清空槽位/安装信息区。
+/// 基线文件仅用于 `snapshot diff` 对照；本命令不读取基线内容，不重建基线中的槽位值。
+pub fn snapshot_restore(guid: &str) -> Result<(), String> {
+    require_admin()?;
+    if !snapshot_exists(guid) {
+        if lang() == Lang::En {
+            return Err("No baseline to restore".to_string());
+        } else {
+            return Err("无基线可恢复".to_string());
+        }
+    }
+    uninstall_endpoint(guid).map_err(|e| {
+        if lang() == Lang::En {
+            format!("Restore failed (uninstall): {e}")
+        } else {
+            format!("恢复失败（uninstall）：{e}")
+        }
+    })?;
+    if lang() == Lang::En {
+        println!(
+            "✓ Slots cleared and childApoPath removed (the baseline file is kept for snapshot diff). Run install to return to installed state."
+        );
+    } else {
+        println!(
+            "✓ 已清空槽位并删除 childApoPath（基线文件保留供 snapshot diff 对照）。如需回到安装态，请 install。"
+        );
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -218,33 +248,4 @@ mod tests {
         let d = diff_snapshots("", "slot_0=A\nslot_1=B\n");
         assert_eq!((d.same, d.mods, d.adds, d.dels), (0, 0, 2, 0));
     }
-}
-
-/// snapshot restore：从基线恢复注册表状态（仅经 driver 操作；当前只列示差异提示，写恢复走 uninstall/install）。
-pub fn snapshot_restore(guid: &str) -> Result<(), String> {
-    require_admin()?;
-    if !snapshot_exists(guid) {
-        if lang() == Lang::En {
-            return Err("No baseline to restore".to_string());
-        } else {
-            return Err("无基线可恢复".to_string());
-        }
-    }
-    // 恢复 = 卸载 + 按基线重建（driver Transaction 保证注册表级一致）。
-    // 简化：先 uninstall 清槽位，再提示基线重建方式（完整恢复走 install 全量路径）。
-    uninstall_endpoint(&guid).map_err(|e| {
-        if lang() == Lang::En {
-            format!("Restore failed (uninstall): {e}")
-        } else {
-            format!("恢复失败（uninstall）：{e}")
-        }
-    })?;
-    if lang() == Lang::En {
-        println!(
-            "✓ Baseline restored (slots cleared + childApoPath removed). Run install to return to installed state."
-        );
-    } else {
-        println!("✓ 已恢复基线（槽位清空 + childApoPath 删除）。如需回到基线安装态，请 install。");
-    }
-    Ok(())
 }
