@@ -147,8 +147,9 @@ pub(super) fn driver_binding_exists() -> bool {
 }
 
 /// 注册随包 driver DLL 的 CLSID 绑定（NSIS 安装后调用；幂等）。
-/// `json=true` 时成功只输出 `CliOk` 回执。
+/// 写 HKCR 需要管理员权限；`json=true` 时成功只输出 `CliOk` 回执。
 pub fn register(json: bool) -> Result<(), String> {
+    require_admin()?;
     auto_register_driver(json)?;
     if json {
         println!(

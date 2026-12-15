@@ -238,7 +238,7 @@ pub fn stale_list(json: bool) -> Result<(), String> {
         return Ok(());
     }
     for item in list {
-        println!("{}  {}", item.guid, item.target_state);
+        println!("{}  {}", item.guid, stale_state_label(&item.target_state));
         println!(
             "     device: {}  matched_by: {}",
             if item.device_instance_id.is_empty() {
@@ -257,7 +257,7 @@ pub fn stale_list(json: bool) -> Result<(), String> {
         }
         println!(
             "     mode: {}  config: {}  snapshot: {}",
-            item.inferred_mode,
+            crate::mode::canonical_mode(&item.inferred_mode),
             item.config_path.unwrap_or_else(|| "-".to_string()),
             item.snapshot_path.unwrap_or_else(|| "-".to_string())
         );
@@ -306,7 +306,7 @@ pub fn stale_cleanup(guid: &str, json: bool) -> Result<(), String> {
     require_admin()?;
     cleanup_orphan(guid).map_err(|e| e.to_string())?;
     if json {
-        println!("{}", CliOk::new(guid, "cleaned").to_json());
+        println!("{}", CliOk::new(guid, tr("已清理", "cleaned")).to_json());
     } else {
         println!("✓ {} {guid}", tr("已清理", "cleaned"));
     }
@@ -318,11 +318,24 @@ pub fn stale_fix_acl(guid: &str, json: bool) -> Result<(), String> {
     require_admin()?;
     fix_config_acl(guid).map_err(|e| e.to_string())?;
     if json {
-        println!("{}", CliOk::new(guid, "acl-fixed").to_json());
+        println!(
+            "{}",
+            CliOk::new(guid, tr("ACL 已修复", "acl-fixed")).to_json()
+        );
     } else {
         println!("✓ {guid} ACL fixed");
     }
     Ok(())
+}
+
+/// driver `target_state` 文本 → 当前语言文案。
+fn stale_state_label(state: &str) -> String {
+    match state {
+        "matched_partial" => tr("部分匹配", "matched_partial").to_string(),
+        "matched_healthy" => tr("匹配且健康", "matched_healthy").to_string(),
+        "unmatched" => tr("未匹配", "unmatched").to_string(),
+        other => other.to_string(),
+    }
 }
 
 // ── driver 类型 → 对外契约类型（映射集中在此，protocol 不依赖 driver）──────────
