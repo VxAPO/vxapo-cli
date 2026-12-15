@@ -1,4 +1,3 @@
-use std::collections::HashSet;
 use winreg::RegKey;
 use winreg::enums::*;
 
@@ -27,14 +26,25 @@ pub fn probe_all() -> Vec<Endpoint> {
     endpoints
 }
 
+/// 端点显示名：`接口名 (产品名)`；缺失时用另一项，都缺则用 GUID 前 16 个字符。
+fn display_name(interface: Option<&str>, product: Option<&str>, guid: &str) -> String {
+    match (interface, product) {
+        (Some(a), Some(b)) => format!("{a} ({b})"),
+        (Some(a), None) => a.to_string(),
+        (None, Some(b)) => b.to_string(),
+        (None, None) => {
+            let short: String = guid.chars().take(16).collect();
+            format!("Unknown ({short})")
+        }
+    }
+}
+
 fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &mut usize) {
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
     let key = match hklm.open_subkey_with_flags(base, KEY_READ) {
         Ok(k) => k,
         Err(_) => return,
     };
-
-    let mut seen = HashSet::new();
 
     for guid_result in key.enum_keys() {
         let guid = match guid_result {
@@ -78,25 +88,7 @@ fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &
             .ok()
             .and_then(|p| reg::read_reg_sz(p, reg::VAL_NAME_PRODUCT));
 
-        let name = match (&name_interface, &name_product) {
-            (Some(a), Some(b)) => format!("{a} ({b})"),
-            (Some(a), None) => a.clone(),
-            (None, Some(b)) => b.clone(),
-            (None, None) => {
-                let short: String = guid.chars().take(16).collect();
-                format!("Unknown ({short})")
-            }
-        };
-
-        let hw_id = props
-            .as_ref()
-            .ok()
-            .and_then(|p| reg::read_reg_sz(p, "{80f111c3-b103-42e1-afb6-db7a6fa8be1f},0"));
-
-        let dedup_key = hw_id.clone().unwrap_or_else(|| name.clone());
-        if !seen.insert(dedup_key) {
-            continue;
-        }
+        let name = display_name(name_interface.as_deref(), name_product.as_deref(), &guid);
 
         let (sfx, mfx, efx, endpoint_flags, disable_enhancements) =
             match key.open_subkey_with_flags(&guid, KEY_READ) {
@@ -183,5 +175,31 @@ impl App {
 
     pub fn refresh(&mut self) {
         self.endpoints = probe_all();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn display_name_prefers_interface_and_product() {
+        assert_eq!(
+            display_name(Some("Speakers"), Some("Realtek"), "{G}"),
+            "Speakers (Realtek)"
+        );
+        assert_eq!(display_name(Some("Speakers"), None, "{G}"), "Speakers");
+        assert_eq!(display_name(None, Some("Realtek"), "{G}"), "Realtek");
+    }
+
+    #[test]
+    fn display_name_truncates_by_chars_not_bytes() {
+        let guid = "{设备标识-中文-超过十六字符的键名}";
+        let name = display_name(None, None, guid);
+        assert!(name.starts_with("Unknown ("), "{name}");
+        assert!(
+            name.contains(&guid.chars().take(16).collect::<String>()),
+            "{name}"
+        );
     }
 }
