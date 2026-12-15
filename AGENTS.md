@@ -97,7 +97,7 @@ git config core.hooksPath .githooks
 ## 7. 质量基线（改动前后都不得回退）
 
 ```sh
-cargo test --workspace                              # vxapo-cli 78 passed + vxapo-protocol 15 passed; 0 failed
+cargo test --workspace                              # vxapo-cli 82 passed + vxapo-protocol 15 passed; 0 failed
 cargo fmt -p vxapo-cli -p vxapo-protocol -- --check # 退出码 0
 cargo clippy --all-targets -- -D warnings           # 退出码 0
 ```
