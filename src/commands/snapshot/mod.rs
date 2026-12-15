@@ -10,7 +10,6 @@ use vxapo_driver::{
 };
 
 use crate::i18n::{Lang, lang};
-use crate::verify::emit_phase;
 
 use super::admin::require_admin;
 use diff::{SnapshotDiff, diff_snapshots, print_diff};

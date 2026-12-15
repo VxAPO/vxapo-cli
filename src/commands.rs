@@ -8,7 +8,7 @@ use std::path::Path;
 use vxapo_driver::{
     CLSID_VXAPO_POST_MIX, CLSID_VXAPO_PRE_MIX, ChildApoKind, InstallConfig, child_apo_key_exists,
     device_config_path, enumerate_devices, find_endpoint_path, guid_to_string, install_endpoint,
-    read_child_apo_guid, register_apo_with_path, snapshot_dir, uninstall_endpoint,
+    read_child_apo_guid, register_apo_with_path, uninstall_endpoint,
 };
 
 use vxapo_protocol::{CliOk, Device, DeviceKind, DeviceSlots};
