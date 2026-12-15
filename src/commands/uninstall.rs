@@ -2,6 +2,7 @@
 
 use super::snapshot::*;
 use super::*;
+use vxapo_driver::list_stale_installs;
 
 /// uninstall 命令。
 pub fn uninstall(device_ref: &str, json: bool) -> Result<(), String> {

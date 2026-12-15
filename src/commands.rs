@@ -7,15 +7,11 @@ use std::path::Path;
 
 use vxapo_driver::{
     CLSID_VXAPO_POST_MIX, CLSID_VXAPO_PRE_MIX, ChildApoKind, InstallConfig, child_apo_key_exists,
-    cleanup_orphan, device_config_path, enumerate_devices, find_endpoint_path, fix_config_acl,
-    guid_to_string, install_endpoint, list_stale_installs, migrate_install, read_child_apo_guid,
-    register_apo_with_path, snapshot_dir, uninstall_endpoint,
+    device_config_path, enumerate_devices, find_endpoint_path, guid_to_string, install_endpoint,
+    read_child_apo_guid, register_apo_with_path, snapshot_dir, uninstall_endpoint,
 };
 
-use vxapo_protocol::{
-    CliOk, Device, DeviceKind, DeviceSlots, MigrationReport, StaleInstall, StaleMatchedBy,
-    StaleTargetState,
-};
+use vxapo_protocol::{CliOk, Device, DeviceKind, DeviceSlots};
 
 use crate::i18n::{Lang, lang, tr};
 use crate::verify::emit_phase;
@@ -30,6 +26,7 @@ mod effects;
 mod install;
 mod register;
 mod snapshot;
+mod stale;
 mod status;
 mod uninstall;
 
@@ -39,10 +36,9 @@ pub use config::{config_convert, config_set, config_show};
 pub use device::{DeviceRef, find_device_by_guid, resolve_device, resolve_device_in};
 pub(crate) use device::{detect_install_mode, is_capture_endpoint};
 pub use effects::effects_schema;
-pub use install::{
-    install, preview_install, stale_cleanup, stale_fix_acl, stale_list, stale_migrate,
-};
+pub use install::{install, preview_install};
 pub use register::register;
 pub use snapshot::{snapshot_device, snapshot_diff, snapshot_diff_json, snapshot_restore};
+pub use stale::{stale_cleanup, stale_fix_acl, stale_list, stale_migrate};
 pub use status::{list_devices, show_device_status};
 pub use uninstall::uninstall;
