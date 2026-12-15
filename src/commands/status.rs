@@ -181,7 +181,7 @@ pub fn list_devices(json: bool) -> Result<(), String> {
                 device_id,
                 connection: String::new(),
                 installed_version: d.installed_version.clone(),
-                install_mode: crate::verify::mode_str(d.install_mode).to_string(),
+                install_mode: crate::mode::mode_str(d.install_mode).to_string(),
                 slots: DeviceSlots::from_slice(slot_labels),
                 sample_rate: format.map(|f| f.sample_rate),
                 channels: format.map(|f| u32::from(f.channels)),

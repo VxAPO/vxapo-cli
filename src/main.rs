@@ -23,6 +23,7 @@ mod display;
 mod endpoint;
 mod i18n;
 mod knowledge;
+mod mode;
 mod probe;
 mod reg;
 mod regdump;
