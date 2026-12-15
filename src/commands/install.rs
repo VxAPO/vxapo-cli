@@ -110,7 +110,7 @@ pub fn install(
         emit_phase(progress_file, "config");
         ensure_default_config(&dev, quiet);
         emit_phase(progress_file, "verify");
-        crate::verify::install_verify(&dev, &config, timeout_secs, progress_file)
+        crate::verify::install_verify(&dev, &config, timeout_secs, progress_file, json)
     } else {
         // DisableProtectedAudioDG、槽位/ProcessingModes 写入和安装后重启
         // 均由 driver install_endpoint 全流程处理，CLI 保持精简。
