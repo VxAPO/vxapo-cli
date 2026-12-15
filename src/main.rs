@@ -179,14 +179,22 @@ fn print_help() {
             "  list / status                     List audio endpoints + slot usage + lost-slot markers"
         );
         println!(
-            "  install -d <device> [--mode LfxGfx|SfxMfx|SfxEfx] [--no-child] [--verify] [--timeout=<sec>]"
+            "  install -d <device> [--mode LfxGfx|SfxMfx|SfxEfx] [--no-child] [--verify] [--timeout=<sec>] [--progress-file=<path>]"
         );
         println!("  uninstall -d <device>");
         println!("  config set -d <device> -f <file>   Write per-device config.toml");
         println!("  config show -d <device>            Read back config.toml");
+        println!("  config convert <old.txt> [out.toml]  Convert legacy EAPO text config to TOML");
         println!("  snapshot diff -d <device>          Show registry changes vs baseline");
-        println!("  snapshot restore -d <device>       Restore baseline");
-        println!("  snapshot create -d <device>        Create/replace baseline");
+        println!("  snapshot restore -d <device>       Clear VxAPO slots (baseline kept for diff)");
+        println!("  snapshot create -d <device>        Create baseline when absent");
+        println!("  stale list | migrate | cleanup | fix-acl   Legacy GUID records");
+        println!("  register                          Register the COM CLSID binding");
+        println!("  effects schema [--json]           Effect parameter table");
+        println!(
+            "  --json                            Machine-readable output (supported by list/status/install/uninstall/config/snapshot/stale/register/effects)"
+        );
+        println!("  --lang zh|en                      Output language (also VXAPO_LANG)");
         println!(" <device> = {{GUID}} or enumeration index (see list)");
     } else {
         println!("VxAPO CLI — 音频处理端到端验证工具");
@@ -196,14 +204,22 @@ fn print_help() {
         println!("子命令模式：vxapo-cli <命令> [参数]");
         println!("  list / status                     列出音频端点 + 槽位占用 + 失守标注");
         println!(
-            "  install -d <device> [--mode LfxGfx|SfxMfx|SfxEfx] [--no-child] [--verify] [--timeout=<sec>]"
+            "  install -d <device> [--mode LfxGfx|SfxMfx|SfxEfx] [--no-child] [--verify] [--timeout=<sec>] [--progress-file=<path>]"
         );
         println!("  uninstall -d <device>");
         println!("  config set -d <device> -f <file>   写 per-device config.toml");
         println!("  config show -d <device>            读回 config.toml");
+        println!("  config convert <old.txt> [out.toml]  旧 EAPO 文本配置转 TOML");
         println!("  snapshot diff -d <device>          基线 vs 当前注册表变更");
-        println!("  snapshot restore -d <device>       恢复基线（清槽位）");
-        println!("  snapshot create -d <device>        建立/替换基线");
+        println!("  snapshot restore -d <device>       清空 VxAPO 槽位（基线保留供 diff）");
+        println!("  snapshot create -d <device>        基线不存在时建立");
+        println!("  stale list | migrate | cleanup | fix-acl   旧 GUID 残留记录");
+        println!("  register                           注册 COM CLSID 绑定");
+        println!("  effects schema [--json]            效果器参数表");
+        println!(
+            "  --json                             机器可读输出（list/status/install/uninstall/config/snapshot/stale/register/effects）"
+        );
+        println!("  --lang zh|en                       输出语言（也可用 VXAPO_LANG）");
         println!(" <device> = {{GUID}} 或枚举序号（list 查看）");
     }
 }
