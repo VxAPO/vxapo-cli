@@ -88,7 +88,7 @@ pub fn install(
     // 快照基线（安装前建立/替换；只注册表，config 不属 CLI 快照）。
     emit_phase(progress_file, "snapshot");
     let quiet = json || verify;
-    if let Err(e) = snapshot_device(&dev.guid, true, quiet)
+    if let Err(e) = snapshot_device(&dev.guid, quiet)
         && !quiet
     {
         if lang() == Lang::En {

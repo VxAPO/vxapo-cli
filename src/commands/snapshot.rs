@@ -15,11 +15,12 @@ pub(super) fn snapshot_exists(guid: &str) -> bool {
 }
 
 /// 捕获设备注册表状态（FxProperties 5 槽位 + childApoPath + DisableEnhancements），不含 config。
-/// `replace=true`：安装前建立/替换基线；`quiet=true` 时不打印成功行（`--json` 与验证事件流用）。
-pub fn snapshot_device(guid: &str, replace: bool, quiet: bool) -> Result<(), String> {
+/// 基线只保留首次捕获的内容：文件已存在时不覆盖，供 `snapshot diff` 对照安装前状态。
+/// `quiet=true` 时不打印成功行（`--json` 与验证事件流用）。
+pub fn snapshot_device(guid: &str, quiet: bool) -> Result<(), String> {
     let path = snapshot_path(guid);
-    if !replace && Path::new(&path).exists() {
-        return Ok(()); // 基线保持：不覆盖已有快照
+    if Path::new(&path).exists() {
+        return Ok(());
     }
     let snapshot = capture_snapshot(guid)?;
     if let Some(parent) = Path::new(&path).parent() {
