@@ -4,7 +4,7 @@
 
 [中文](#vxapo-cli) · [English](#vxapo-cli-english)
 
-VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊断。App（Tauri）通过提权子进程
+VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊断。App（Electron）经提权子进程
 调用它完成安装、卸载与验证。CLI 把注册表写入交给 driver 的事务层，自己不决定槽位策略。
 
 阅读顺序：定位与边界 → 命令一览 → 安装与验证 → 交互模式 → 契约 crate → 与 Driver / App 的
@@ -20,7 +20,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 |---|---|
 | 端点枚举与状态展示（`list` / `status`） | 槽位模式的选择与写入策略（driver `install/selector`） |
 | 调用 driver 的安装 / 卸载事务 | 回滚：CLI 没有回滚子命令；App 的 `rollback_install` 失败兜底时改调 `vxapo-cli uninstall` |
-| 配置文件读写与旧格式转换（`config`） | 配置的校验规则（边界由 driver 定义，CLI 只按边界限幅） |
+| 配置文件读写与旧格式转换（`config`） | 配置的校验规则（边界由 driver 定义，CLI 原样复制内容） |
 | 注册表基线快照（`snapshot`） | 实时热重载（driver 侧事件驱动） |
 | 效果器参数表透传（`effects schema`） | 参数范围的维护（来源是 driver 的 `effect_param_specs()`） |
 | 旧 GUID 残留的查询 / 迁移 / 清理（`stale`） | 设备端点的身份判定（以设备实例 ID 为稳定身份） |
@@ -32,11 +32,11 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 | `list` / `status` | 枚举端点 | `--json` 供 App 与脚本消费 | `src/commands/status.rs` |
 | `install -d <device>` | 安装 | `--mode`、`--no-child`、`--verify`、`--progress-file`、`--timeout` | `src/commands/install.rs` |
 | `uninstall -d <device>` | 卸载 | `-d` 或裸 `<device>` 均可 | `src/commands/uninstall.rs` |
-| `register` | 注册 COM CLSID | 使用 exe 同级的 `vxapo_driver.dll` | `src/commands/register.rs` |
-| `config show -d <device>` | 读配置 | 每设备 `C:\ProgramData\VxAPO\{GUID}\config.toml` | `src/commands/convert.rs` |
-| `config set -d <device> -f <file>` | 写配置 | 写回前按 driver 边界限幅 | 同上 |
-| `config convert <old> <out>` | 旧文本配置转 TOML | 一次性迁移 | 同上 |
-| `snapshot create` / `diff` / `restore -d <device>` | 注册表基线 | 只动注册表，不触碰配置内容 | `src/commands/snapshot.rs` |
+| `register` | 注册 COM CLSID | `--json` 输出 `CliOk`；使用 exe 同级的 `vxapo_driver.dll` | `src/commands/register.rs` |
+| `config show -d <device>` | 读配置 | `--json` 输出 `{path, content}` | `src/commands/convert.rs` |
+| `config set -d <device> -f <file>` | 写配置 | 源文件内容原样写入；`--json` 输出 `CliOk` | 同上 |
+| `config convert <old> <out>` | 旧文本配置转 TOML | 一次性迁移；`--json` 输出 `CliOk` | 同上 |
+| `snapshot create` / `diff` / `restore -d <device>` | 注册表基线 | `diff --json` 输出 `{entries, summary}`；`restore` 清空槽位与 childApoPath，基线文件保留 | `src/commands/snapshot.rs` |
 | `stale list` / `migrate` / `cleanup` / `fix-acl` | 旧 GUID 残留 | 以设备实例 ID 匹配活跃端点 | `src/commands/install.rs` |
 | `effects schema [--json]` | 效果器参数表 | App 据此生成 TS 表 | `src/commands/effects.rs` |
 | `help` / 无参数 | 打印帮助 / 进入交互模式 | — | `src/main.rs` |
@@ -44,27 +44,31 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 - **`--verify` 不是默认开启**。`install` 的签名是 `verify: bool`（`src/commands/install.rs`）。
   不传该开关时，`install` 直接调用 driver 的 `install_endpoint`，不跑验证闭环。
 - **CLI 没有 `rollback` 子命令**。回滚是 App 侧兜底：`rollback_install`
-  （`vxapo-app/src-tauri/src/lib.rs`）改调 `vxapo-cli uninstall`。
+  （`vxapo-app/electron/ipc.mjs`）改调 `vxapo-cli uninstall`。
 
 ## 3 · 安装与验证
 
-`install --verify` 的执行顺序（`src/commands/install.rs` 与 `src/verify.rs`）：
+`install --verify` 的执行顺序（`src/commands/install.rs` 与 `src/verify/`）：
 
 1. `require_admin()`：非管理员直接失败。
 2. `auto_register_driver()`：定位 exe 同级的 `vxapo_driver.dll`，注册 COM CLSID 绑定。
-3. 确保 `config.toml` 存在。缺失时导入默认配置，使验证通过后的状态就是最终可用状态。
+3. 确保 `config.toml` 存在。缺失时写入默认配置（exe 同级模板或内置模板），使验证通过后的
+   状态就是最终可用状态。
 4. 走验证闭环：停服务 → 启服务 → `CoCreateInstance` → `GetMixFormat` → `Initialize` →
    `test_pipe` 回环。
 
-`--progress-file <path>` 把阶段事件写成 JSON 事件流：`register` / `config` / `verify` 等阶段
-由 `emit_phase` 发出，App 后端订阅后展示进度。
+`--progress-file <path>` 把阶段事件写成 JSON 事件流：`install --verify` 的 `admin` / `resolve` /
+`snapshot` / `register` / `config` / `verify` 阶段由 `emit_phase` 发出，App 后端订阅后展示进度。
 
-不带 `--verify` 时，`install` 只调 driver 的 `install_endpoint`。`DisableProtectedAudioDG`、
-槽位与 `ProcessingModes` 写入、安装后重启都由 driver 在该调用内完成，CLI 不重复。
+不带 `--verify` 时，`install` 调 driver 的 `install_endpoint`，随后 CLI 调
+`restart_audio_service_wait(10, 15)` 整服重启并确保 `config.toml` 存在。`DisableProtectedAudioDG`、
+槽位与 `ProcessingModes` 写入由 driver 在 `install_endpoint` 内完成。
 
-## 4 · 交互模式（`src/tui.rs` / `src/i18n.rs`）
+## 4 · 交互模式与语言（`src/tui.rs` / `src/i18n.rs`）
 
 无参数运行进入交互模式。程序先询问语言，再询问模式。
+
+子命令模式默认中文；`--lang zh|en` 或环境变量 `VXAPO_LANG` 指定输出语言，`--lang` 优先。
 
 | 选择 | 模式 | 内容 |
 |---|---|---|
@@ -88,7 +92,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 | 事项 | 决定方 | CLI 的角色 |
 |---|---|---|
 | 安装模式与子 APO 保留策略 | driver `install/selector` | 透传参数 |
-| 数值边界（增益 `[-120,+48]`、段数上限、NaN/inf） | driver | 写回前按边界限幅。driver 只在内存 clamp |
+| 数值边界（增益 `[-120,+48]`、段数上限、NaN/inf） | driver | `config set` 原样复制内容。driver 只在内存 clamp |
 | 配置模型（`version=1` / `enabled` / `[meta]` / `[[effects]]`） | driver | `config convert` 按当前模型生成 |
 | 旧类型名兼容（`maximizer` / `leveler` / `auralenhancer` / `loudnesscorrection`） | driver 解析时映射 | 不做额外处理 |
 | 注册表写入 | driver 事务层 | 只调用，不自己拼槽位 |
@@ -111,7 +115,7 @@ vxapo-cli uninstall -d 0
 ## 8 · 测试
 
 ```bash
-cargo test        # 22 个测试
+cargo test --workspace   # vxapo-cli 70 个测试 + vxapo-protocol 15 个测试
 ```
 
 ## 9 · 设计参考与致谢
@@ -137,7 +141,7 @@ cargo test        # 22 个测试
 [中文](#vxapo-cli) · [English](#vxapo-cli-english)
 
 VxAPO CLI is the command-line tool for VxAPO. It manages devices, reads and writes config,
-and runs diagnostics. The App (Tauri) calls it as an elevated subprocess for install,
+and runs diagnostics. The App (Electron) calls it as an elevated subprocess for install,
 uninstall and verification. The CLI hands registry writes to the driver transaction layer
 and does not choose the slot strategy itself.
 
@@ -156,7 +160,7 @@ references.
 |---|---|
 | Endpoint enumeration and status output (`list` / `status`) | Slot mode selection and the write strategy (driver `install/selector`) |
 | Calls to the driver install / uninstall transaction | Rollback. The CLI has no rollback command. The App's `rollback_install` fallback calls `vxapo-cli uninstall` instead |
-| Config read/write and legacy format conversion (`config`) | Config validation rules. The driver defines the bounds, and the CLI only clamps to them |
+| Config read/write and legacy format conversion (`config`) | Config validation rules. The driver defines the bounds, and the CLI copies content verbatim |
 | Registry baseline snapshots (`snapshot`) | Hot reload. The driver watches file events |
 | Relaying the effect parameter table (`effects schema`) | Parameter range maintenance. The ranges come from the driver's `effect_param_specs()` |
 | Query, migration and cleanup of stale GUIDs (`stale`) | Endpoint identity. The driver matches on the device instance ID |
@@ -168,11 +172,11 @@ references.
 | `list` / `status` | Enumerate endpoints | `--json` for the App and scripts | `src/commands/status.rs` |
 | `install -d <device>` | Install | `--mode`, `--no-child`, `--verify`, `--progress-file`, `--timeout` | `src/commands/install.rs` |
 | `uninstall -d <device>` | Uninstall | `-d` and a bare `<device>` both work | `src/commands/uninstall.rs` |
-| `register` | Register the COM CLSID | Uses `vxapo_driver.dll` next to the executable | `src/commands/register.rs` |
-| `config show -d <device>` | Read config | Per device `C:\ProgramData\VxAPO\{GUID}\config.toml` | `src/commands/convert.rs` |
-| `config set -d <device> -f <file>` | Write config | Clamps to driver bounds before writing | same |
-| `config convert <old> <out>` | Legacy text config to TOML | One-time migration | same |
-| `snapshot create` / `diff` / `restore -d <device>` | Registry baseline | Touches the registry only, never config content | `src/commands/snapshot.rs` |
+| `register` | Register the COM CLSID | `--json` prints `CliOk`. Uses `vxapo_driver.dll` next to the executable | `src/commands/register.rs` |
+| `config show -d <device>` | Read config | `--json` prints `{path, content}` | `src/commands/convert.rs` |
+| `config set -d <device> -f <file>` | Write config | Copies the source file verbatim. `--json` prints `CliOk` | same |
+| `config convert <old> <out>` | Legacy text config to TOML | One-time migration. `--json` prints `CliOk` | same |
+| `snapshot create` / `diff` / `restore -d <device>` | Registry baseline | `diff --json` prints `{entries, summary}`. `restore` clears the slots and childApoPath and keeps the baseline file | `src/commands/snapshot.rs` |
 | `stale list` / `migrate` / `cleanup` / `fix-acl` | Stale GUID records | Matches active endpoints by device instance ID | `src/commands/install.rs` |
 | `effects schema [--json]` | Effect parameter table | The App generates its TS table from this | `src/commands/effects.rs` |
 | `help` / no arguments | Print help / enter interactive mode | — | `src/main.rs` |
@@ -181,31 +185,37 @@ references.
   (`src/commands/install.rs`). Without the flag, `install` calls the driver's
   `install_endpoint` directly and runs no verification loop.
 - **The CLI has no `rollback` subcommand.** Rollback is an App-side fallback:
-  `rollback_install` (`vxapo-app/src-tauri/src/lib.rs`) calls `vxapo-cli uninstall`.
+  `rollback_install` (`vxapo-app/electron/ipc.mjs`) calls `vxapo-cli uninstall`.
 
 ## 3 · Install and verification
 
-`install --verify` runs these steps in order (`src/commands/install.rs`, `src/verify.rs`):
+`install --verify` runs these steps in order (`src/commands/install.rs`, `src/verify/`):
 
 1. `require_admin()` fails the run when the process is not elevated.
 2. `auto_register_driver()` locates `vxapo_driver.dll` next to the executable and registers
    the COM CLSID binding.
-3. The CLI makes sure `config.toml` exists. When it is missing, the CLI imports the default
-   config, so a passing verification leaves the device in its final usable state.
+3. The CLI makes sure `config.toml` exists. When it is missing, the CLI writes the default
+   config (exe-adjacent template or built-in template), so a passing verification leaves the
+   device in its final usable state.
 4. The verification loop runs: stop service → start service → `CoCreateInstance` →
    `GetMixFormat` → `Initialize` → `test_pipe` round trip.
 
-`--progress-file <path>` writes the phase events as a JSON stream. `emit_phase` emits phases
-such as `register`, `config` and `verify`. The App backend subscribes and shows progress.
+`--progress-file <path>` writes the phase events as a JSON stream. For `install --verify`,
+`emit_phase` emits the `admin` / `resolve` / `snapshot` / `register` / `config` / `verify`
+phases. The App backend subscribes and shows progress.
 
-Without `--verify`, `install` calls only the driver's `install_endpoint`. That call handles
-`DisableProtectedAudioDG`, the slot and `ProcessingModes` writes, and the post-install
-restart. The CLI does not repeat any of it.
+Without `--verify`, `install` calls the driver's `install_endpoint`, then calls
+`restart_audio_service_wait(10, 15)` for a whole-service restart and ensures `config.toml`
+exists. The driver handles `DisableProtectedAudioDG`, the slot and `ProcessingModes` writes
+inside `install_endpoint`.
 
-## 4 · Interactive mode (`src/tui.rs` / `src/i18n.rs`)
+## 4 · Interactive mode and language (`src/tui.rs` / `src/i18n.rs`)
 
 Run the tool with no arguments to enter interactive mode. It asks for a language first, then
 for a mode.
+
+Subcommands default to Chinese. `--lang zh|en` or the `VXAPO_LANG` environment variable sets
+the output language, and `--lang` takes precedence.
 
 | Choice | Mode | Contents |
 |---|---|---|
@@ -233,7 +243,7 @@ which keeps `protocol` free of driver dependencies.
 | Item | Decided by | The CLI's role |
 |---|---|---|
 | Install mode and child-APO preservation policy | driver `install/selector` | Passes parameters through |
-| Numeric bounds (gain `[-120,+48]`, band-count limit, NaN/inf) | driver | Clamps on write. The driver clamps in memory only |
+| Numeric bounds (gain `[-120,+48]`, band-count limit, NaN/inf) | driver | `config set` copies content verbatim. The driver clamps in memory only |
 | Config model (`version=1` / `enabled` / `[meta]` / `[[effects]]`) | driver | `config convert` generates the current model |
 | Legacy type names (`maximizer` / `leveler` / `auralenhancer` / `loudnesscorrection`) | driver parse time | No extra handling |
 | Registry writes | driver transaction layer | Calls into it and never assembles slots itself |
@@ -257,7 +267,7 @@ vxapo-cli uninstall -d 0
 ## 8 · Tests
 
 ```bash
-cargo test        # 22 tests
+cargo test --workspace   # vxapo-cli 70 tests + vxapo-protocol 15 tests
 ```
 
 ## 9 · Design references and acknowledgments
