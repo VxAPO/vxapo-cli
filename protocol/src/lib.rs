@@ -1,7 +1,7 @@
 //! VxAPO CLI `--json` 输出契约（CLI 与 App 的单一来源）。
 //!
-//! 只含纯数据结构：不依赖 `windows` / driver，`src-tauri` 可 path 依赖本 crate 并
-//! 生成 TS 类型：
+//! 只含纯数据结构：不依赖 `windows` / driver；`vxapo-app` 经生成脚本消费本 crate 的
+//! TS 类型：
 //!
 //! ```text
 //! TS_RS_EXPORT_DIR=../../vxapo-app/src/lib/generated cargo test -p vxapo-protocol export_bindings
@@ -93,6 +93,7 @@ pub struct CliOk {
     pub message: String,
     /// 安装模式（仅 `install` 回执携带）。
     #[serde(skip_serializing_if = "Option::is_none")]
+    #[ts(optional)]
     pub mode: Option<String>,
 }
 
@@ -376,10 +377,10 @@ pub struct StaleInstall {
     /// 命中来源；未命中为 `null`。
     pub matched_by: Option<StaleMatchedBy>,
     pub config_path: Option<String>,
-    #[ts(type = "number")]
+    #[ts(type = "number | null")]
     pub config_mtime_ms: Option<u64>,
     pub snapshot_path: Option<String>,
-    #[ts(type = "number")]
+    #[ts(type = "number | null")]
     pub snapshot_mtime_ms: Option<u64>,
     pub premix_slot: Option<String>,
     pub postmix_slot: Option<String>,
