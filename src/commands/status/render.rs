@@ -35,7 +35,7 @@ pub(super) fn build_device_json(
         let ep = d.endpoint.as_ref();
         let name = ep
             .map(|e| e.friendly_name.clone())
-            .unwrap_or_else(|| "(未命名)".to_string());
+            .unwrap_or_else(|| tr("(未命名)", "(unnamed)").to_string());
         let guid = ep.map(|e| e.endpoint_guid.clone()).unwrap_or_default();
         let device_id = ep.map(|e| e.device_id.clone()).unwrap_or_default();
         let format = d.format.as_ref();
@@ -93,13 +93,9 @@ pub(super) fn print_list(devices: &[DeviceInfo]) {
     }
     for (i, d) in devices.iter().enumerate() {
         let ep = d.endpoint.as_ref();
-        let name = ep.map(|e| e.friendly_name.clone()).unwrap_or_else(|| {
-            if lang() == Lang::En {
-                "(unnamed)".to_string()
-            } else {
-                "(未命名)".to_string()
-            }
-        });
+        let name = ep
+            .map(|e| e.friendly_name.clone())
+            .unwrap_or_else(|| tr("(未命名)", "(unnamed)").to_string());
         let guid = ep.map(|e| e.endpoint_guid.clone()).unwrap_or_default();
         println!("[{i}] {name}");
         println!("     GUID: {guid}");
