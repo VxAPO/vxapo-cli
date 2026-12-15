@@ -68,13 +68,13 @@ pub fn show_device_status(device_ref: &str) -> Result<(), String> {
     println!("    PreMixChild: {child_pre}");
     println!("    PostMixChild: {child_post}");
     // 槽位失守检测
-    if child_apo_key_exists(&ep.endpoint_guid) {
-        if let Some(lost) = detect_lost_slot(&d.slots, d.install_mode) {
-            if lang() == Lang::En {
-                println!("  ⚠ Slot lost: {lost} has been taken over; reinstall required");
-            } else {
-                println!("  ⚠ 槽位失守：{lost} 已被接管，需重装（install）");
-            }
+    if child_apo_key_exists(&ep.endpoint_guid)
+        && let Some(lost) = detect_lost_slot(&d.slots, d.install_mode)
+    {
+        if lang() == Lang::En {
+            println!("  ⚠ Slot lost: {lost} has been taken over; reinstall required");
+        } else {
+            println!("  ⚠ 槽位失守：{lost} 已被接管，需重装（install）");
         }
     }
     Ok(())
@@ -253,13 +253,14 @@ pub fn list_devices(json: bool) -> Result<(), String> {
             println!("     ▶ {eapo}");
         }
         // 槽位失守检测
-        if !guid.is_empty() && child_apo_key_exists(&guid) {
-            if let Some(lost) = detect_lost_slot(&d.slots, d.install_mode) {
-                if lang() == Lang::En {
-                    println!("     ⚠ Slot lost: {lost} has been taken over; reinstall required");
-                } else {
-                    println!("     ⚠ 槽位失守：{lost} 已被接管，需重装（install）");
-                }
+        if !guid.is_empty()
+            && child_apo_key_exists(&guid)
+            && let Some(lost) = detect_lost_slot(&d.slots, d.install_mode)
+        {
+            if lang() == Lang::En {
+                println!("     ⚠ Slot lost: {lost} has been taken over; reinstall required");
+            } else {
+                println!("     ⚠ 槽位失守：{lost} 已被接管，需重装（install）");
             }
         }
     }

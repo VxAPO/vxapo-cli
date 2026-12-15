@@ -63,9 +63,7 @@ fn classify_apo(ep: &Endpoint) -> (String, &'static str) {
         format!("[{}]", parts.join(" + "))
     };
 
-    let color = if parts.contains(&"SFX") && parts.contains(&"EFX") {
-        YELLOW
-    } else if parts.contains(&"SFX") && parts.contains(&"MFX") {
+    let color = if parts.contains(&"SFX") && (parts.contains(&"EFX") || parts.contains(&"MFX")) {
         YELLOW
     } else {
         MAGENTA
@@ -92,14 +90,16 @@ pub fn print_detail_header(ep: &Endpoint) {
         ep.guid
     );
 
-    if let (Some(sr), Some(ch), Some(bd)) = (ep.sample_rate, ep.channels, ep.bit_depth) {
-        if sr > 0 && ch > 0 && bd > 0 {
-            let mask_str = ep
-                .channel_mask
-                .map(|m| format!("0x{m:08x}"))
-                .unwrap_or_else(|| "none".to_string());
-            println!("  Audio:    {sr} Hz, {ch}ch, {bd}bit, mask={mask_str}");
-        }
+    if let (Some(sr), Some(ch), Some(bd)) = (ep.sample_rate, ep.channels, ep.bit_depth)
+        && sr > 0
+        && ch > 0
+        && bd > 0
+    {
+        let mask_str = ep
+            .channel_mask
+            .map(|m| format!("0x{m:08x}"))
+            .unwrap_or_else(|| "none".to_string());
+        println!("  Audio:    {sr} Hz, {ch}ch, {bd}bit, mask={mask_str}");
     }
 
     if let (Some(ch), Some(mask)) = (ep.channels, ep.channel_mask) {

@@ -97,9 +97,10 @@ pub fn parse_prop_string(data: &[u8]) -> Option<String> {
     }
 }
 
-pub fn parse_waveformatex(
-    data: &[u8],
-) -> Option<(Option<u32>, Option<u16>, Option<u16>, Option<u32>)> {
+/// WAVEFORMATEX 解析结果：`(sample_rate, channels, bits_per_sample, channel_mask)`。
+pub type WaveFormatInfo = (Option<u32>, Option<u16>, Option<u16>, Option<u32>);
+
+pub fn parse_waveformatex(data: &[u8]) -> Option<WaveFormatInfo> {
     if let Some(result) = try_parse_wfx(data, 0) {
         return Some(result);
     }
@@ -109,10 +110,7 @@ pub fn parse_waveformatex(
     None
 }
 
-fn try_parse_wfx(
-    data: &[u8],
-    offset: usize,
-) -> Option<(Option<u32>, Option<u16>, Option<u16>, Option<u32>)> {
+fn try_parse_wfx(data: &[u8], offset: usize) -> Option<WaveFormatInfo> {
     if data.len() < offset + 16 {
         return None;
     }

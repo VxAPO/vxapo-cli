@@ -113,13 +113,13 @@ pub(super) fn viewer_mode<R: BufRead>(reader: &mut R) {
             "q" | "quit" | "exit" => break,
             "r" | "refresh" => continue,
             input => {
-                if let Ok(idx) = input.parse::<usize>() {
-                    if let Some(ep) = app.endpoints.get(idx) {
-                        if viewer_detail(reader, ep) {
-                            break;
-                        }
-                        continue;
+                if let Ok(idx) = input.parse::<usize>()
+                    && let Some(ep) = app.endpoints.get(idx)
+                {
+                    if viewer_detail(reader, ep) {
+                        break;
                     }
+                    continue;
                 }
                 println!("{}", tr!("未知输入：", "Unknown input: "));
             }

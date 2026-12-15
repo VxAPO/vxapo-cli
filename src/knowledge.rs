@@ -359,19 +359,19 @@ pub fn apo_slot_annotation(name: &str) -> &'static str {
     if !name.starts_with("{d04e05a6") {
         return "";
     }
-    if let Some(comma) = name.rfind(',') {
-        if let Ok(pid) = name[comma + 1..].parse::<u32>() {
-            return match pid {
-                0 => "  (FX metadata)",
-                1 => "  (LFX slot)",
-                2 => "  (GFX slot)",
-                3 => "  (non-standard)",
-                5 => "  (SFX slot)",
-                6 => "  (MFX slot)",
-                7 => "  (EFX slot)",
-                _ => "  (unknown slot)",
-            };
-        }
+    if let Some(comma) = name.rfind(',')
+        && let Ok(pid) = name[comma + 1..].parse::<u32>()
+    {
+        return match pid {
+            0 => "  (FX metadata)",
+            1 => "  (LFX slot)",
+            2 => "  (GFX slot)",
+            3 => "  (non-standard)",
+            5 => "  (SFX slot)",
+            6 => "  (MFX slot)",
+            7 => "  (EFX slot)",
+            _ => "  (unknown slot)",
+        };
     }
     ""
 }

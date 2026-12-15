@@ -122,10 +122,10 @@ fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &
                             .ok();
                     }
 
-                    if ef.is_none() {
-                        if let Ok(props) = ep.open_subkey_with_flags("Properties", KEY_READ) {
-                            ef = props.get_value(reg::VAL_FLAGS).ok();
-                        }
+                    if ef.is_none()
+                        && let Ok(props) = ep.open_subkey_with_flags("Properties", KEY_READ)
+                    {
+                        ef = props.get_value(reg::VAL_FLAGS).ok();
                     }
 
                     (s, m, e, ef, de)

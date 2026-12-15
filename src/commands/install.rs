@@ -88,13 +88,13 @@ pub fn install(
     // 快照基线（安装前建立/替换；只注册表，config 不属 CLI 快照）。
     emit_phase(progress_file, "snapshot");
     let quiet = json || verify;
-    if let Err(e) = snapshot_device(&dev.guid, true, quiet) {
-        if !quiet {
-            if lang() == Lang::En {
-                println!("⚠ Snapshot creation failed (continuing): {e}");
-            } else {
-                println!("⚠ 快照建立失败（继续安装）：{e}");
-            }
+    if let Err(e) = snapshot_device(&dev.guid, true, quiet)
+        && !quiet
+    {
+        if lang() == Lang::En {
+            println!("⚠ Snapshot creation failed (continuing): {e}");
+        } else {
+            println!("⚠ 快照建立失败（继续安装）：{e}");
         }
     }
 

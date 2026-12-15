@@ -26,15 +26,14 @@ pub fn dump_endpoint(ep: &Endpoint) {
     }
 
     // Properties
-    if let Ok(props) = hklm.open_subkey_with_flags(&format!("{device_path}\\Properties"), KEY_READ)
-    {
+    if let Ok(props) = hklm.open_subkey_with_flags(format!("{device_path}\\Properties"), KEY_READ) {
         println!("  ── Properties ──");
         let mut seen = HashSet::new();
         dump_key_inner(&props, "  ", true, &mut seen);
     }
 
     // FxProperties
-    if let Ok(fx) = hklm.open_subkey_with_flags(&format!("{device_path}\\FxProperties"), KEY_READ) {
+    if let Ok(fx) = hklm.open_subkey_with_flags(format!("{device_path}\\FxProperties"), KEY_READ) {
         println!("  ── FxProperties ──");
         let mut seen = HashSet::new();
         dump_key_inner(&fx, "  ", true, &mut seen);
