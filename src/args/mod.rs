@@ -3,7 +3,5 @@
 mod dispatch;
 mod parser;
 
-pub(crate) use dispatch::{
-    parse_device_file, parse_install, run_config, run_effects, run_snapshot, run_stale,
-};
+pub(crate) use dispatch::{parse_install, run_config, run_effects, run_snapshot, run_stale};
 pub(crate) use parser::ArgParser;
