@@ -39,6 +39,34 @@ pub fn resolve_device(device_ref: &str) -> Result<DeviceRef, String> {
     resolve_device_in(device_ref, &devices)
 }
 
+/// 严格 GUID 格式校验：`{8-4-4-4-12}` 十六进制（花括号包裹，长度 38）。
+pub(crate) fn is_valid_guid(s: &str) -> bool {
+    let bytes = s.as_bytes();
+    if bytes.len() != 38 || bytes[0] != b'{' || bytes[37] != b'}' {
+        return false;
+    }
+    let inner = &s[1..37];
+    let groups = [8usize, 4, 4, 4, 12];
+    let mut idx = 0usize;
+    for (gi, len) in groups.iter().enumerate() {
+        if gi > 0 {
+            if inner.as_bytes().get(idx) != Some(&b'-') {
+                return false;
+            }
+            idx += 1;
+        }
+        let end = idx + len;
+        let Some(part) = inner.get(idx..end) else {
+            return false;
+        };
+        if !part.bytes().all(|b| b.is_ascii_hexdigit()) {
+            return false;
+        }
+        idx = end;
+    }
+    idx == inner.len()
+}
+
 /// [`resolve_device`] 的复用版：接受调用方已枚举的设备列表。
 ///
 /// `show_device_status` / `preview_install` 等随后本来就要全量枚举的调用方，
@@ -46,8 +74,7 @@ pub fn resolve_device(device_ref: &str) -> Result<DeviceRef, String> {
 pub fn resolve_device_in(device_ref: &str, devices: &[DeviceInfo]) -> Result<DeviceRef, String> {
     if device_ref.starts_with('{') {
         let guid = device_ref.to_owned();
-        // GUID 格式校验（{xxxxxxxx-...}，len=38）
-        if guid.len() != 38 || !guid.ends_with('}') {
+        if !is_valid_guid(&guid) {
             if lang() == Lang::En {
                 return Err(format!(
                     "Invalid GUID: <{device_ref}> (expected {{XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX}})"
@@ -198,3 +225,49 @@ pub use register::register;
 pub use snapshot::{snapshot_device, snapshot_diff, snapshot_restore};
 pub use status::{list_devices, show_device_status};
 pub use uninstall::uninstall;
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn valid_guid_format_accepts_braced_hex() {
+        assert!(is_valid_guid("{00000000-0000-0000-0000-000000000000}"));
+        assert!(is_valid_guid("{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7C}"));
+        assert!(is_valid_guid("{41c34613-6e8d-4a8f-9d1c-2b3e4f5a6b7c}"));
+    }
+
+    #[test]
+    fn invalid_guid_rejects_bad_shape_and_traversal() {
+        for bad in [
+            "",
+            "41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7C",
+            "{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7",
+            "{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7C",
+            "{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7G}",
+            "{..\\..\\..\\..\\..\\..\\..\\..\\x}",
+            "{41C34613/6E8D-4A8F-9D1C-2B3E4F5A6B7C}",
+            "{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7C}x",
+        ] {
+            assert!(!is_valid_guid(bad), "应拒绝：{bad}");
+        }
+    }
+
+    #[test]
+    fn resolve_device_rejects_malformed_guid_before_path_use() {
+        let err = resolve_device_in("{41C34613-6E8D-4A8F-9D1C-2B3E4F5A6B7G}", &[])
+            .err()
+            .unwrap();
+        assert!(err.contains("无效 GUID"), "{err}");
+        let err = resolve_device_in("{..\\..\\..\\..\\..\\..\\..\\..\\x}", &[])
+            .err()
+            .unwrap();
+        assert!(err.contains("无效 GUID"), "{err}");
+    }
+
+    #[test]
+    fn resolve_device_rejects_out_of_range_index() {
+        let err = resolve_device_in("5", &[]).err().unwrap();
+        assert!(err.contains("越界"), "{err}");
+    }
+}

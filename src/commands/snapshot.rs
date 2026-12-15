@@ -4,7 +4,10 @@ use super::*;
 
 /// 快照文件路径：`{driver snapshot_dir}\{guid}.json`（目录与 driver 迁移备份共用）。
 pub(super) fn snapshot_path(guid: &str) -> String {
-    format!("{}\\{guid}.json", snapshot_dir())
+    Path::new(snapshot_dir())
+        .join(format!("{guid}.json"))
+        .display()
+        .to_string()
 }
 
 pub(super) fn snapshot_exists(guid: &str) -> bool {
