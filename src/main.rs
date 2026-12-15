@@ -50,7 +50,18 @@ fn run_subcommand(args: &[String]) -> i32 {
     // --json 机器可读输出（WinUI 3 集成用）。从参数中剥离，不影响原有解析。
     let json = args.iter().any(|a| a == "--json");
     let args: Vec<String> = args.iter().filter(|a| *a != "--json").cloned().collect();
-    let cmd = args[0].as_str();
+    let Some(cmd) = args.first() else {
+        if json {
+            println!(
+                "{}",
+                vxapo_protocol::CliError::new("缺少子命令（vxapo-cli help 查看全部）").to_json()
+            );
+            return 1;
+        }
+        print_help();
+        return 0;
+    };
+    let cmd = cmd.as_str();
     let result = match cmd {
         "list" | "status" => commands::list_devices(json),
         "install" => {
@@ -159,5 +170,36 @@ fn print_help() {
         println!("  snapshot restore -d <device>       恢复基线（清槽位）");
         println!("  snapshot create -d <device>        建立/替换基线");
         println!(" <device> = {{GUID}} 或枚举序号（list 查看）");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn json_without_command_reports_error_without_panic() {
+        let code = run_subcommand(&["--json".to_string()]);
+        assert_eq!(code, 1);
+    }
+
+    #[test]
+    fn repeated_json_flag_still_dispatches_help() {
+        let code = run_subcommand(&[
+            "--json".to_string(),
+            "--json".to_string(),
+            "help".to_string(),
+        ]);
+        assert_eq!(code, 0);
+    }
+
+    #[test]
+    fn unknown_command_after_json_flag_reports_error() {
+        let code = run_subcommand(&[
+            "--json".to_string(),
+            "--json".to_string(),
+            "bogus".to_string(),
+        ]);
+        assert_eq!(code, 1);
     }
 }
