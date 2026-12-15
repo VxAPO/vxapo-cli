@@ -41,6 +41,7 @@ pub fn uninstall(device_ref: &str, json: bool) -> Result<(), String> {
             println!("  停止音频服务 + 终止 audiodg（卸载前置）…");
         }
     }
+    // 停服并等待 audiodg 退出；uninstall_endpoint 内部会再停一次服务（幂等）并重启端点。
     let _ = vxapo_driver::stop_audio_service();
     // 事件驱动等待：对 audiodg 进程句柄 WaitForSingleObject，进程一退出立即返回
     // （上限 5 s，超时也继续：槽位值的写/删与其无关，只有"换 DLL 前释放模块映像"依赖）。
