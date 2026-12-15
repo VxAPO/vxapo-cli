@@ -23,6 +23,7 @@ use crate::verify::emit_phase;
 // ── 子模块（设备解析 / 管理员检查 / 注册 / 状态 / 安装 / 卸载 / 配置 / 快照）────
 
 mod admin;
+mod config;
 mod convert;
 mod device;
 mod effects;
@@ -33,8 +34,8 @@ mod status;
 mod uninstall;
 
 pub use admin::require_admin;
-pub(crate) use convert::config_show_impl;
-pub use convert::{config_convert, config_set, config_show};
+pub(crate) use config::config_show_impl;
+pub use config::{config_convert, config_set, config_show};
 pub use device::{DeviceRef, find_device_by_guid, resolve_device, resolve_device_in};
 pub(crate) use device::{detect_install_mode, is_capture_endpoint};
 pub use effects::effects_schema;
