@@ -249,7 +249,7 @@ mod tests {
         let ep = endpoint();
         assert_eq!(classify_apo(&ep).0, "[none]");
         let mut ep = endpoint();
-        ep.sfx = Some(knowledge::SYSTEM_APO_CLSIDS[0].to_string());
+        ep.sfx = Some(crate::knowledge::clsid::SYSTEM_APO_CLSIDS[0].to_string());
         ep.sfx_is_system = true;
         assert_eq!(classify_apo(&ep).0, "[Windows default]");
     }
