@@ -227,14 +227,14 @@ pub(crate) fn install_verify(
         // 4. 管道验证（建管道 → 触发 → 收集 → 清理）。
         let expected_premix = read_child_apo_guid(&dev.guid, ChildApoKind::PreMix).is_some();
         let expected_postmix = read_child_apo_guid(&dev.guid, ChildApoKind::PostMix).is_some();
-        let report = match run_pipe_verify(
-            &dev.guid,
+        let report = match run_pipe_verify(PipeVerifyInput {
+            guid: &dev.guid,
             is_capture,
             expected_premix,
             expected_postmix,
             mode_name,
-            &mut sink,
-        ) {
+            sink: &mut sink,
+        }) {
             Ok(report) => report,
             Err(e) => {
                 return fail_verify(
@@ -337,15 +337,26 @@ fn fail_verify(
     Err(message)
 }
 
-/// 单模式管道验证：建管道 → 写注册表 → 触发 APO 加载 → 收集上报 → 清理。
-fn run_pipe_verify(
-    guid: &str,
+/// 单模式管道验证输入。
+struct PipeVerifyInput<'a, 'b> {
+    guid: &'a str,
     is_capture: bool,
     expected_premix: bool,
     expected_postmix: bool,
-    mode_name: &str,
-    sink: &mut EventSink,
-) -> Result<PipeReport, String> {
+    mode_name: &'a str,
+    sink: &'b mut EventSink<'a>,
+}
+
+/// 单模式管道验证：建管道 → 写注册表 → 触发 APO 加载 → 收集上报 → 清理。
+fn run_pipe_verify(input: PipeVerifyInput<'_, '_>) -> Result<PipeReport, String> {
+    let PipeVerifyInput {
+        guid,
+        is_capture,
+        expected_premix,
+        expected_postmix,
+        mode_name,
+        sink,
+    } = input;
     let pipe_name = unique_pipe_name();
     let trace_file = sink.progress_file().map(|p| p.to_path_buf());
     // 清理上次被强杀残留的管道名，避免 APO Initialize 连接不存在的管道。
