@@ -13,7 +13,7 @@
 /// 必须定义在模块声明之前：`macro_rules!` 为文本作用域，`args` / `tui` 子模块要用。
 macro_rules! tr {
     ($zh:expr, $en:expr) => {
-        i18n::tr($zh, $en)
+        $crate::i18n::tr($zh, $en)
     };
 }
 
@@ -30,12 +30,9 @@ mod regdump;
 mod tui;
 mod verify;
 
-use std::io::Write;
 use std::path::Path;
 
-use i18n::{Lang, lang, set_lang};
-
-use probe::App;
+use i18n::{Lang, lang};
 
 fn main() {
     // 子命令模式：带参数 → 直接执行命令；无参数 → 交互菜单（release exe 双击进入）
