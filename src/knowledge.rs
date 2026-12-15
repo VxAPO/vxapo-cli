@@ -1,4 +1,4 @@
-//! knowledge/mod.rs — 注册表属性/CLSID 知识表与标签解码（重导出）
+//! knowledge.rs — 注册表属性/CLSID 知识表与标签解码（重导出）
 
 pub(crate) mod clsid;
 mod decode;

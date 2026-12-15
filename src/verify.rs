@@ -1,4 +1,4 @@
-//! verify/mod.rs — `install --verify`：写入 → 整服重启 → 管道验证 → 计分重试
+//! verify.rs — `install --verify`：写入 → 整服重启 → 管道验证 → 计分重试
 //!
 //! 流程（EAPO DeviceTestThread 同构）：
 //! 每模式：`write_install_config`（纯注册表写入）→ SCM 停/启 AudioSrv（带依赖服务

@@ -1,4 +1,4 @@
-//! tui/mod.rs — 交互式菜单（语言选择 / 端点浏览 / 驱动面板 / 安装引导）
+//! tui.rs — 交互式菜单（语言选择 / 端点浏览 / 驱动面板 / 安装引导）
 
 mod config_menu;
 mod driver;

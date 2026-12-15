@@ -1,4 +1,4 @@
-//! viewer/mod.rs — 查看模式栈（probe 枚举 / 注册表读取 / 转储 / 终端渲染）
+//! viewer.rs — 查看模式栈（probe 枚举 / 注册表读取 / 转储 / 终端渲染）
 
 pub(crate) mod display;
 pub(crate) mod endpoint;

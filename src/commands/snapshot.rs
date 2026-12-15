@@ -1,4 +1,4 @@
-//! commands/snapshot/mod.rs — 安装快照建立/对比/恢复
+//! commands/snapshot.rs — 安装快照建立/对比/恢复
 
 mod diff;
 

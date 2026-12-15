@@ -1,4 +1,4 @@
-//! args/mod.rs — 子命令参数解析（install / stale / config / snapshot / effects）
+//! args.rs — 子命令参数解析（install / stale / config / snapshot / effects）
 
 mod dispatch;
 mod parser;

@@ -48,7 +48,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 
 ## 3 · 安装与验证
 
-`install --verify` 的执行顺序（`src/commands/install.rs` 与 `src/verify/`）：
+`install --verify` 的执行顺序（`src/commands/install.rs` 与 `src/verify.rs`）：
 
 1. `require_admin()`：非管理员直接失败。
 2. `auto_register_driver()`：定位 exe 同级的 `vxapo_driver.dll`，注册 COM CLSID 绑定。
@@ -64,7 +64,7 @@ VxAPO CLI 是 VxAPO 的命令行工具，负责设备管理、配置读写与诊
 `restart_audio_service_wait(10, 15)` 整服重启并确保 `config.toml` 存在。`DisableProtectedAudioDG`、
 槽位与 `ProcessingModes` 写入由 driver 在 `install_endpoint` 内完成。
 
-## 4 · 交互模式与语言（`src/tui/` / `src/i18n.rs`）
+## 4 · 交互模式与语言（`src/tui.rs` / `src/i18n.rs`）
 
 无参数运行进入交互模式。程序先询问语言，再询问模式。
 
@@ -189,7 +189,7 @@ references.
 
 ## 3 · Install and verification
 
-`install --verify` runs these steps in order (`src/commands/install.rs`, `src/verify/`):
+`install --verify` runs these steps in order (`src/commands/install.rs`, `src/verify.rs`):
 
 1. `require_admin()` fails the run when the process is not elevated.
 2. `auto_register_driver()` locates `vxapo_driver.dll` next to the executable and registers
@@ -209,7 +209,7 @@ Without `--verify`, `install` calls the driver's `install_endpoint`, then calls
 exists. The driver handles `DisableProtectedAudioDG`, the slot and `ProcessingModes` writes
 inside `install_endpoint`.
 
-## 4 · Interactive mode and language (`src/tui/` / `src/i18n.rs`)
+## 4 · Interactive mode and language (`src/tui.rs` / `src/i18n.rs`)
 
 Run the tool with no arguments to enter interactive mode. It asks for a language first, then
 for a mode.

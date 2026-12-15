@@ -1,4 +1,4 @@
-//! commands/status/mod.rs — 设备列表/状态渲染与槽位诊断
+//! commands/status.rs — 设备列表/状态渲染与槽位诊断
 
 mod render;
 mod slots;
