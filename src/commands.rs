@@ -115,7 +115,7 @@ pub fn resolve_device_in(device_ref: &str, devices: &[DeviceInfo]) -> Result<Dev
     }
 }
 
-/// 按 GUID 在枚举列表中找设备（resolve 后的配对查找；两处调用方曾各自重扫一遍）。
+/// 按 GUID 在枚举列表中找设备（与 resolve 共用同一份列表的配对查找）。
 pub fn find_device_by_guid<'a>(
     devices: &'a [DeviceInfo],
     guid: &str,

@@ -10,8 +10,7 @@ use crate::knowledge::{
 /// 与 `list_devices` 不同：本函数聚焦单个设备，并展示 childApo 信息区
 /// （PreMixChild/PostMixChild，运行期委托给谁）。
 pub fn show_device_status(device_ref: &str) -> Result<(), String> {
-    // 单次全量枚举：resolve（可能按序号定位）与配对查找共用同一份列表
-    // （原实现 resolve_device 内部全量枚举一次、这里再枚举一次）。
+    // 单次全量枚举：resolve（可能按序号定位）与配对查找共用同一份列表。
     let devices = enumerate_devices().map_err(|e| {
         if lang() == Lang::En {
             format!("Failed to enumerate devices: {e}")
@@ -87,11 +86,9 @@ pub fn show_device_status(device_ref: &str) -> Result<(), String> {
 /// 没有端点音量查询接口；这里按端点 GUID 直接问 `IAudioEndpointVolume`，
 /// 仅供 `list --json` 的展示字段，不参与安装/卸载写路径。
 ///
-/// **一次建表**：COM 初始化一次、每流枚举一次、每端点 Activate 一次。
-/// 原实现对每台设备重复 CoInitializeEx/CoCreateInstance 并全端点线性找 GUID
-/// （N 台设备 = N 次 COM 初始化 + N×M 次 GetId 字符串转换），`list --json`
-/// 的耗时大头就在这里。首个命中的流优先（Render 先于 Capture），与原逐台
-/// 查找语义一致。
+/// **一次建表**：COM 初始化一次、每流枚举一次、每端点 Activate 一次，
+/// 省去 N 台设备 = N 次 COM 初始化 + N×M 次 GetId 字符串转换（`list --json`
+/// 的耗时大头）。首个命中的流优先（Render 先于 Capture）。
 pub(super) fn endpoint_volume_map() -> std::collections::HashMap<String, f32> {
     use windows::Win32::Media::Audio::Endpoints::IAudioEndpointVolume;
     use windows::Win32::Media::Audio::{
@@ -155,8 +152,7 @@ pub fn list_devices(json: bool) -> Result<(), String> {
     if json {
         // 输出契约见 `vxapo_protocol::Device`（App 侧类型由同一 crate 生成）。
         // 格式与流向一律取自 driver 枚举：`DeviceInfo.format` + `EndpointInfo.flow`。
-        // 原实现会另扫一遍 MMDevices 注册表（`probe::probe_all`）再按 GUID 拼回，
-        // 现已删除；两条路径的口径对齐由 driver `format.rs` 的解析单测锁定。
+        // 两条路径的口径对齐由 driver `format.rs` 的解析单测锁定。
         let volume_map = endpoint_volume_map();
         let mut out: Vec<Device> = Vec::with_capacity(devices.len());
         for (i, d) in devices.iter().enumerate() {
@@ -293,8 +289,7 @@ pub(super) fn detect_lost_slot(
 /// 检测设备上 EAPO 安装状态（哪些槽位被 EAPO PreMix/PostMix 占用）。
 ///
 /// 直接比较 GUID 常量（`knowledge::EAPO_PRE_MIX_CLSID` / `EAPO_POST_MIX_CLSID`，
-/// 与 KNOWN_APO_CLSIDS 的两个 EAPO key 同源）；原实现对每槽位做
-/// `format! + to_lowercase + replace` 字符串归一化再比串，纯属绕路。
+/// 与 KNOWN_APO_CLSIDS 的两个 EAPO key 同源），逐槽位比 GUID，省去字符串归一化。
 /// 返回 None = 无 EAPO。
 pub(super) fn detect_eapo_status(slots: &[vxapo_driver::SlotValue; 5]) -> Option<String> {
     const SLOT_NAMES: [&str; 5] = ["LFX", "GFX", "SFX", "MFX", "EFX"];
@@ -331,12 +326,11 @@ pub(super) fn detect_eapo_status(slots: &[vxapo_driver::SlotValue; 5]) -> Option
     }
 }
 
-/// 槽位 GUID → 友好名（4.5：EAPO/VxAPO CLSID 映射）。
+/// 槽位 GUID → 友好名（EAPO/VxAPO CLSID 映射）。
 ///
 /// 输入来自 `format!("{g:?}")`（windows-rs GUID Debug，大小写/花括号不确定），
 /// 归一化后查预归一化表（`knowledge::KNOWN_APO_CLSIDS_NORMALIZED`，首次访问
-/// 建表一次）；原实现每次调用对全表 key 现做归一化，每设备 5 槽就是
-/// 5×N 次字符串分配。
+/// 建表一次），每次调用只做一次归一化与一次查表。
 pub(super) fn slot_friendly(clsid: &str) -> Option<String> {
     let normalized = normalize_clsid(clsid);
     KNOWN_APO_CLSIDS_NORMALIZED
