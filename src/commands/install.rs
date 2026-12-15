@@ -74,10 +74,11 @@ pub fn install(
         None => {
             config.install_mode = vxapo_driver::detect_mode_for_guid(&dev.guid);
             if !json {
+                let name = crate::mode::mode_str(config.install_mode);
                 if lang() == Lang::En {
-                    println!("▶ Auto-detected install mode: {:?}", config.install_mode);
+                    println!("▶ Auto-detected install mode: {name}");
                 } else {
-                    println!("▶ 自动探测安装模式：{:?}", config.install_mode);
+                    println!("▶ 自动探测安装模式：{name}");
                 }
             }
         }
@@ -125,20 +126,21 @@ pub fn install(
         if json {
             println!(
                 "{}",
-                CliOk::new(&dev.guid, "已安装")
-                    .with_mode(format!("{:?}", config.install_mode))
+                CliOk::new(&dev.guid, tr("已安装", "Installed"))
+                    .with_mode(crate::mode::mode_str(config.install_mode))
                     .to_json()
             );
         } else {
+            let mode_name = crate::mode::mode_str(config.install_mode);
             if lang() == Lang::En {
                 println!(
-                    "✓ Installed {} (mode {:?}, child APO keep={})",
-                    dev.guid, config.install_mode, !no_child
+                    "✓ Installed {} (mode {mode_name}, child APO keep={})",
+                    dev.guid, !no_child
                 );
             } else {
                 println!(
-                    "✓ 已安装 {}（模式 {:?}，子 APO 保留={}）",
-                    dev.guid, config.install_mode, !no_child
+                    "✓ 已安装 {}（模式 {mode_name}，子 APO 保留={}）",
+                    dev.guid, !no_child
                 );
             }
         }
@@ -279,8 +281,13 @@ pub fn stale_migrate(
     // 上删除槽位值同样成功。因此这里既不 stop AudioSrv 也不 taskkill audiodg；
     // 修复分支若真的改写了槽位，由 driver 在写完后**重启端点**让变更生效
     // （引擎会缓存端点 APO 链，只改注册表不会立刻重载）。
-    let report =
+    let mut report =
         migrate_install(from, to, config_from, snapshot_from).map_err(|e| e.to_string())?;
+    // 兜底：确保音频服务处于运行状态（已运行则幂等返回，不重启）；
+    // 失败时记入报告 warnings（JSON 与文本模式都可见）。
+    if let Err(e) = vxapo_driver::ensure_audio_service_running() {
+        report.warnings.push(format!("确保音频服务运行失败：{e}"));
+    }
     if json {
         println!(
             "{}",
@@ -288,15 +295,9 @@ pub fn stale_migrate(
         );
     } else {
         println!("{} {} -> {}", tr("✓ 已迁移", "✓ migrated"), from, to);
-        if !report.warnings.is_empty() {
-            for w in report.warnings {
-                eprintln!("⚠ {w}");
-            }
+        for w in &report.warnings {
+            eprintln!("⚠ {w}");
         }
-    }
-    // 兜底：确保音频服务处于运行状态（已运行则幂等返回，不重启）。
-    if let Err(e) = vxapo_driver::ensure_audio_service_running() {
-        eprintln!("⚠ 确保音频服务运行失败：{e}");
     }
     Ok(())
 }
