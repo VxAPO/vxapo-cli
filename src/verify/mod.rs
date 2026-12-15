@@ -31,7 +31,7 @@ use crate::i18n::tr;
 use crate::mode::mode_str;
 
 use events::append_progress;
-pub(crate) use events::{EventSink, emit_phase, trace_emit};
+pub(crate) use events::{EventSink, emit_phase};
 use rollback::{capture_pre_install_slots, rollback_install};
 use score::{mode_order, score_of};
 use session::{PipeVerifyInput, run_pipe_verify};

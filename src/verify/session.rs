@@ -1,7 +1,6 @@
 //! verify/session.rs — 单模式管道验证（建管道 → 触发 → 收集 → 清理）
 
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
 
 use serde_json::json;
 
@@ -110,6 +109,7 @@ pub(super) fn run_pipe_verify(input: PipeVerifyInput<'_, '_>) -> Result<PipeRepo
 mod tests {
     use super::*;
     use std::path::PathBuf;
+    use std::time::{Duration, Instant};
 
     #[test]
     fn collect_keeps_waiting_across_idle_gaps_over_200ms() {
