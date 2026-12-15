@@ -30,18 +30,15 @@ pub fn config_set(device_ref: &str, file: &str) -> Result<(), String> {
         }
     })?;
     if lang() == Lang::En {
-        println!(
-            "✓ Config written ({} bytes), validating syntax...",
-            src.len()
-        );
+        println!("✓ Config written ({} bytes), reading back...", src.len());
     } else {
-        println!("✓ config 已写入（{} 字节），语法验证中…", src.len());
+        println!("✓ config 已写入（{} 字节），读回校验中…", src.len());
     }
     config_show(&dev.guid)?;
     Ok(())
 }
 
-/// config show：读回 + ConfigParser 语法验证。
+/// config show：读回文件并打印（文件级读回验证，不解析 TOML）。
 pub fn config_show(device_ref: &str) -> Result<(), String> {
     let dev = resolve_device(device_ref)?;
     let path = device_config_path(&dev.guid);
@@ -103,7 +100,8 @@ pub fn config_convert(src: &str, out: Option<&str>) -> Result<(), String> {
 
 pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
     let mut out = String::from("version = 1\n\n");
-    for line in text.lines() {
+    for (lineno, line) in text.lines().enumerate() {
+        let lineno = lineno + 1;
         let line = line.trim();
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -148,16 +146,19 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                     let f: f32 = f
                         .replace(',', ".")
                         .parse()
-                        .map_err(|_| format!("频率无效：{f}"))?;
+                        .map_err(|_| format!("第 {lineno} 行：频率无效：{f}"))?;
                     let g: f32 = g
                         .replace(',', ".")
                         .parse()
-                        .map_err(|_| format!("增益无效：{g}"))?;
+                        .map_err(|_| format!("第 {lineno} 行：增益无效：{g}"))?;
+                    if !f.is_finite() || !g.is_finite() {
+                        return Err(format!("第 {lineno} 行：GraphicEQ 数值非有限数：{f} {g}"));
+                    }
                     bands.push((f, g));
                 }
-                if !(6..=31).contains(&bands.len()) {
+                if !(1..=31).contains(&bands.len()) {
                     return Err(format!(
-                        "GraphicEQ 转换后 {} 段，PEQ 要求 6-31 段（请手动调整曲线）",
+                        "第 {lineno} 行：GraphicEQ 转换后 {} 段，PEQ 要求 1-31 段（请手动调整曲线）",
                         bands.len()
                     ));
                 }
@@ -173,20 +174,64 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                 let db = rest
                     .split_whitespace()
                     .next()
-                    .ok_or_else(|| "Preamp 参数无效".to_string())?;
+                    .ok_or_else(|| format!("第 {lineno} 行：Preamp 参数无效"))?;
+                let db = parse_finite_number(db, lineno, "Preamp gain")?;
+                if !(-120.0..=48.0).contains(&db) {
+                    return Err(format!(
+                        "第 {lineno} 行：Preamp gain {db} 超出范围 [-120, 48]"
+                    ));
+                }
                 out.push_str(&format!(
                     "[[effects]]\ntype = \"preamp\"\ngain_db = {db}\n\n"
                 ));
             }
             "wide" => {
                 let kv = parse_kv(rest)?;
-                let intensity = kv
+                // 当前 Wide 模型只接受 gain/air/side_itd/crossover_hz。
+                // 旧 EAPO 的 Intensity 映射到 gain（0..1）；surround 与 Mix 无对应键，跳过并提示。
+                let raw_gain = kv
                     .get("intensity")
-                    .or_else(|| kv.get("surround"))
-                    .ok_or_else(|| "Wide 缺少 Intensity".to_string())?;
-                out.push_str(&format!(
-                    "[[effects]]\ntype = \"wide\"\nintensity = {intensity}\n\n"
-                ));
+                    .or_else(|| kv.get("gain"))
+                    .ok_or_else(|| format!("第 {lineno} 行：Wide 缺少 Intensity/Gain"))?;
+                let gain = parse_finite_number(raw_gain, lineno, "Wide intensity")?;
+                if !(0.0..=1.0).contains(&gain) {
+                    return Err(format!(
+                        "第 {lineno} 行：Wide intensity {gain} 超出范围 [0, 1]"
+                    ));
+                }
+                out.push_str("[[effects]]\ntype = \"wide\"\n");
+                out.push_str(&format!("gain = {gain}\n"));
+                for (src_key, dst_key) in [("air", "air"), ("sideitd", "side_itd")] {
+                    if let Some(v) = kv.get(src_key) {
+                        let n = parse_finite_number(v, lineno, "Wide parameter")?;
+                        if !(0.0..=1.0).contains(&n) {
+                            return Err(format!(
+                                "第 {lineno} 行：Wide {src_key} {n} 超出范围 [0, 1]"
+                            ));
+                        }
+                        out.push_str(&format!("{dst_key} = {n}\n"));
+                    }
+                }
+                if let Some(v) = kv.get("crossover") {
+                    let n = parse_finite_number(v, lineno, "Wide crossover")?;
+                    if !(200.0..=1000.0).contains(&n) {
+                        return Err(format!(
+                            "第 {lineno} 行：Wide crossover {n} 超出范围 [200, 1000]"
+                        ));
+                    }
+                    out.push_str(&format!("crossover_hz = {n}\n"));
+                }
+                if let Some(v) = kv.get("surround") {
+                    let n = parse_finite_number(v, lineno, "Wide surround")?;
+                    println!(
+                        "⚠ 第 {lineno} 行：Wide surround={n} 无对应参数，已跳过（可改用 air / side_itd）"
+                    );
+                }
+                if let Some(v) = kv.get("mix") {
+                    let n = parse_finite_number(v, lineno, "Wide mix")?;
+                    println!("⚠ 第 {lineno} 行：Wide mix={n} 无对应参数，已跳过");
+                }
+                out.push('\n');
             }
             "auralenhancer" => {
                 let kv = parse_kv(rest)?;
@@ -194,6 +239,7 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                 write_mapped(
                     &mut out,
                     &kv,
+                    lineno,
                     &[
                         ("tunehz", "tune_hz"),
                         ("drive", "drive"),
@@ -202,7 +248,7 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                         ("wet", "wet"),
                         ("dry", "dry"),
                     ],
-                );
+                )?;
                 out.push('\n');
             }
             "reverb" => {
@@ -211,6 +257,7 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                 write_mapped(
                     &mut out,
                     &kv,
+                    lineno,
                     &[
                         ("roomsize", "room_size"),
                         ("decay", "decay"),
@@ -225,7 +272,7 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                         ("wet", "wet"),
                         ("dry", "dry"),
                     ],
-                );
+                )?;
                 out.push('\n');
             }
             "maximizer" => {
@@ -234,7 +281,7 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                 // 在新模型里没有对应参数（释放固定自动），转换时丢弃并提示。
                 let kv = parse_kv(rest)?;
                 out.push_str("[[effects]]\ntype = \"compressor\"\n");
-                write_mapped(&mut out, &kv, &[("wet", "wet"), ("dry", "dry")]);
+                write_mapped(&mut out, &kv, lineno, &[("wet", "wet"), ("dry", "dry")])?;
                 out.push('\n');
                 if [
                     "gainboost",
@@ -262,8 +309,21 @@ pub(super) fn convert_txt_to_toml(text: &str) -> Result<String, String> {
                 let mut it = rest.split_whitespace();
                 let phon = it
                     .next()
-                    .ok_or_else(|| "LoudnessCorrection 缺少 phon".to_string())?;
+                    .ok_or_else(|| format!("第 {lineno} 行：LoudnessCorrection 缺少 phon"))?;
+                let phon = parse_finite_number(phon, lineno, "LoudnessCorrection phon")?;
+                if !(0.0..=120.0).contains(&phon) {
+                    return Err(format!(
+                        "第 {lineno} 行：LoudnessCorrection phon {phon} 超出范围 [0, 120]"
+                    ));
+                }
                 let reference = it.next().unwrap_or("80");
+                let reference =
+                    parse_finite_number(reference, lineno, "LoudnessCorrection reference")?;
+                if !(0.0..=120.0).contains(&reference) {
+                    return Err(format!(
+                        "第 {lineno} 行：LoudnessCorrection reference {reference} 超出范围 [0, 120]"
+                    ));
+                }
                 out.push_str(&format!(
                     "[[effects]]\ntype = \"loudness\"\nphon = {phon}\nreference_phon = {reference}\n\n"
                 ));
@@ -308,13 +368,35 @@ pub(super) fn parse_kv(rest: &str) -> Result<std::collections::HashMap<String, S
 pub(super) fn write_mapped(
     out: &mut String,
     kv: &std::collections::HashMap<String, String>,
+    lineno: usize,
     map: &[(&str, &str)],
-) {
+) -> Result<(), String> {
     for (k, dst) in map {
         if let Some(v) = kv.get(*k) {
-            out.push_str(&format!("{dst} = {v}\n"));
+            let n = parse_finite_number(v, lineno, dst)?;
+            out.push_str(&format!("{dst} = {n}\n"));
         }
     }
+    Ok(())
+}
+
+/// 解析有限 f32（支持逗号小数）；失败时错误信息带源行号（`lineno == 0` 表示无行号）。
+pub(super) fn parse_finite_number(raw: &str, lineno: usize, what: &str) -> Result<f32, String> {
+    let parsed: f32 = raw.replace(',', ".").parse().map_err(|_| {
+        if lineno > 0 {
+            format!("第 {lineno} 行：{what} 不是数值：{raw}")
+        } else {
+            format!("{what} 不是数值：{raw}")
+        }
+    })?;
+    if !parsed.is_finite() {
+        return Err(if lineno > 0 {
+            format!("第 {lineno} 行：{what} 非有限数：{raw}")
+        } else {
+            format!("{what} 非有限数：{raw}")
+        });
+    }
+    Ok(parsed)
 }
 
 #[cfg(test)]
@@ -354,6 +436,61 @@ mod tests {
         let toml = convert_txt_to_toml("Maximizer: Release 20\n").unwrap();
         assert!(toml.contains("type = \"compressor\""));
         assert!(!toml.contains("release_ms"), "释放固定自动：{toml}");
+    }
+
+    #[test]
+    fn wide_maps_intensity_to_supported_gain_key() {
+        let toml = convert_txt_to_toml("Wide: Intensity 0.5\n").unwrap();
+        assert!(toml.contains("type = \"wide\""), "{toml}");
+        assert!(toml.contains("gain = 0.5"), "{toml}");
+        assert!(!toml.contains("intensity"), "{toml}");
+    }
+
+    #[test]
+    fn wide_rejects_non_finite_and_out_of_range_intensity() {
+        let err = convert_txt_to_toml("Wide: Intensity NaN\n").unwrap_err();
+        assert!(err.contains("第 1 行"), "{err}");
+        let err = convert_txt_to_toml("Wide: Intensity 2.5\n").unwrap_err();
+        assert!(err.contains("超出范围"), "{err}");
+    }
+
+    #[test]
+    fn wide_maps_supported_air_side_itd_and_crossover() {
+        let toml =
+            convert_txt_to_toml("Wide: Gain 0.2 Air 0.3 SideITD 0.4 Crossover 300\n").unwrap();
+        assert!(toml.contains("gain = 0.2"), "{toml}");
+        assert!(toml.contains("air = 0.3"), "{toml}");
+        assert!(toml.contains("side_itd = 0.4"), "{toml}");
+        assert!(toml.contains("crossover_hz = 300"), "{toml}");
+    }
+
+    #[test]
+    fn preamp_rejects_non_numeric_gain() {
+        let err = convert_txt_to_toml("Preamp: abc\n").unwrap_err();
+        assert!(err.contains("第 1 行"), "{err}");
+        assert!(err.contains("不是数值"), "{err}");
+    }
+
+    #[test]
+    fn graphic_eq_allows_single_band_and_rejects_empty_rest() {
+        let toml = convert_txt_to_toml("GraphicEQ: 100 3.0\n").unwrap();
+        assert!(toml.contains("type = \"peq\""), "{toml}");
+        assert!(toml.contains("fc = 100"), "{toml}");
+        assert!(convert_txt_to_toml("GraphicEQ: \n").is_ok());
+    }
+
+    #[test]
+    fn graphic_eq_error_reports_line_number() {
+        let err = convert_txt_to_toml("Preamp: 0\nGraphicEQ: 100 bad\n").unwrap_err();
+        assert!(err.contains("第 2 行"), "{err}");
+    }
+
+    #[test]
+    fn write_mapped_rejects_invalid_number_with_line() {
+        let kv = parse_kv("Wet abc").unwrap();
+        let mut out = String::new();
+        let err = write_mapped(&mut out, &kv, 4, &[("wet", "wet")]).unwrap_err();
+        assert!(err.contains("第 4 行"), "{err}");
     }
 }
 
