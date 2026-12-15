@@ -40,10 +40,47 @@ use probe::App;
 fn main() {
     // 子命令模式：带参数 → 直接执行命令；无参数 → 交互菜单（release exe 双击进入）
     let args: Vec<String> = std::env::args().skip(1).collect();
+    // 语言入口：`--lang zh|en` 优先于 `VXAPO_LANG`；未指定保持默认中文（交互模式自行询问）。
+    let (lang_arg, rest) = extract_lang_arg(&args);
+    let env_lang = std::env::var("VXAPO_LANG").ok();
+    if (!rest.is_empty() || lang_arg.is_some())
+        && let Err(e) = i18n::init_lang(lang_arg.as_deref(), env_lang.as_deref())
+    {
+        eprintln!("✗ {e}");
+        std::process::exit(1);
+    }
+    let args = rest;
     if !args.is_empty() {
         std::process::exit(run_subcommand(&args));
     }
     tui::interactive();
+}
+
+/// 提取 `--lang <code>` / `--lang=<code>`，返回 `(显式语言, 其余参数)`。
+fn extract_lang_arg(args: &[String]) -> (Option<String>, Vec<String>) {
+    let mut lang = None;
+    let mut rest = Vec::with_capacity(args.len());
+    let mut i = 0;
+    while i < args.len() {
+        let a = args[i].as_str();
+        if a == "--lang" {
+            if let Some(v) = args.get(i + 1) {
+                lang = Some(v.clone());
+                i += 2;
+                continue;
+            }
+            i += 1;
+            continue;
+        }
+        if let Some(v) = a.strip_prefix("--lang=") {
+            lang = Some(v.to_string());
+            i += 1;
+            continue;
+        }
+        rest.push(args[i].clone());
+        i += 1;
+    }
+    (lang, rest)
 }
 
 /// 子命令分派（返回进程退出码：0 成功 / 1 失败）。
@@ -202,5 +239,16 @@ mod tests {
             "bogus".to_string(),
         ]);
         assert_eq!(code, 1);
+    }
+
+    #[test]
+    fn extract_lang_arg_supports_separate_and_inline_forms() {
+        let (lang, rest) =
+            extract_lang_arg(&["list".to_string(), "--lang".to_string(), "en".to_string()]);
+        assert_eq!(lang.as_deref(), Some("en"));
+        assert_eq!(rest, vec!["list".to_string()]);
+        let (lang, rest) = extract_lang_arg(&["--lang=zh".to_string(), "list".to_string()]);
+        assert_eq!(lang.as_deref(), Some("zh"));
+        assert_eq!(rest, vec!["list".to_string()]);
     }
 }
