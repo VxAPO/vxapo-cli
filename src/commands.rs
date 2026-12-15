@@ -142,6 +142,27 @@ pub fn resolve_device_in(device_ref: &str, devices: &[DeviceInfo]) -> Result<Dev
     }
 }
 
+/// 端点是否采集设备：以 driver 枚举的 `EndpointInfo.flow` 为准。
+pub(crate) fn is_capture_endpoint(guid: &str) -> bool {
+    enumerate_devices()
+        .ok()
+        .and_then(|devices| {
+            devices.into_iter().find_map(|d| {
+                d.endpoint
+                    .as_ref()
+                    .filter(|e| e.endpoint_guid.eq_ignore_ascii_case(guid))
+                    .map(|e| e.flow)
+            })
+        })
+        .map(|flow| matches!(flow, vxapo_driver::Flow::Capture))
+        .unwrap_or(false)
+}
+
+/// 按端点 GUID 自动探测安装模式（交互菜单展示用）。
+pub(crate) fn detect_install_mode(guid: &str) -> vxapo_driver::InstallMode {
+    vxapo_driver::detect_mode_for_guid(guid)
+}
+
 /// 按 GUID 在枚举列表中找设备（与 resolve 共用同一份列表的配对查找）。
 pub fn find_device_by_guid<'a>(
     devices: &'a [DeviceInfo],

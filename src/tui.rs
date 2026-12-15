@@ -343,12 +343,26 @@ pub(super) fn install_and_guide<R: BufRead>(
             tr!("预览失败（继续安装）", "Preview failed (continuing)")
         ),
     }
+    let is_capture = commands::is_capture_endpoint(&dev.guid);
+    let mode = commands::detect_install_mode(&dev.guid);
+    let mode_name = crate::mode::mode_str(mode);
     println!(
         "  {}",
-        tr!(
-            "安装将把 VxAPO 写入 PreMix+PostMix 槽位（默认 SfxEfx 模式）。",
-            "Install will write VxAPO to PreMix+PostMix slots (default SfxEfx mode)."
-        )
+        if is_capture {
+            tr!(
+                "安装将把 VxAPO 写入 PreMix 槽位（采集设备不装 PostMix）。",
+                "Install will write VxAPO to the PreMix slot (capture devices skip PostMix)."
+            )
+        } else {
+            tr!(
+                "安装将把 VxAPO 写入 PreMix+PostMix 槽位。",
+                "Install will write VxAPO to the PreMix+PostMix slots."
+            )
+        }
+    );
+    println!(
+        "  {}{mode_name}",
+        tr!("自动探测安装模式：", "Auto-detected install mode: ")
     );
 
     print!(
@@ -365,9 +379,14 @@ pub(super) fn install_and_guide<R: BufRead>(
     };
     let keep_child = !keep.trim().eq_ignore_ascii_case("n");
 
+    let start_label = if lang() == Lang::En {
+        format!("Start install (mode {mode_name})")
+    } else {
+        format!("开始安装（模式 {mode_name}）")
+    };
     print!(
         "  {}？{} / q {} > ",
-        tr!("开始安装（模式 SfxEfx）", "Start install (SfxEfx)"),
+        start_label,
         tr!("按回车确认", "Press Enter to confirm"),
         tr!("取消", "cancel")
     );
@@ -385,7 +404,7 @@ pub(super) fn install_and_guide<R: BufRead>(
     match commands::install(&dev.guid, None, no_child, false, false, 180, None) {
         Ok(()) => {
             println!(
-                "✓ {}（SfxEfx，{}={keep_child}）。",
+                "✓ {}（{mode_name}，{}={keep_child}）。",
                 tr!("安装完成", "Install complete"),
                 tr!("子 APO 保留", "child APO keep")
             );
