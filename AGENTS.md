@@ -94,28 +94,16 @@ git config core.hooksPath .githooks
 
 ---
 
-## 7. 质量基线
+## 7. 质量基线（改动前后都不得回退）
 
 ```sh
-cargo test                                          # 22 passed; 0 failed
+cargo test --workspace                              # vxapo-cli 70 passed + vxapo-protocol 15 passed; 0 failed
 cargo fmt -p vxapo-cli -p vxapo-protocol -- --check # 退出码 0
+cargo clippy --all-targets -- -D warnings           # 退出码 0
 ```
 
-### ⚠️ clippy 当前**不是**绿的（既有问题，非格式所致）
-
-```sh
-cargo clippy --all-targets -- -D warnings   # 当前退出码 101
-```
-
-本仓 clippy 长期未收口，共 10 类告警（各 1 处）：`type_complexity`、
-`needless_borrows_for_generic_args`、`needless_borrow`、`match_like_matches_macro`、
-`manual_ignore_case_cmp`、`items_after_test_module`、`if_same_then_else`、
-`doc_lazy_continuation`、`diverging_sub_expression`、`collapsible_if`。**这一状态在格式化之前就已存在**——已用 stash 回到 pre-fmt
-状态实证，pre-fmt 与 post-fmt 的错误集合完全一致，格式化未引入任何新 lint。
-
-因此：**不要**把 clippy 通过当作本仓的提交门槛（会永远提交不了），
-但也**不要**因为顺手就大规模清理它——那属于独立任务，应与格式化分开。
-新代码尽量不要新增告警。
+clippy 已清零，**不得回退**。
+新代码不得新增告警。
 
 ---
 
