@@ -14,9 +14,7 @@ pub(crate) fn trigger_apo_load(guid: &str, is_capture: bool) -> Result<(), Strin
         AUDCLNT_E_DEVICE_INVALIDATED, AUDCLNT_SHAREMODE_SHARED, AUDCLNT_STREAMFLAGS_NOPERSIST,
         IAudioClient, IMMDeviceEnumerator, MMDeviceEnumerator,
     };
-    use windows::Win32::System::Com::{
-        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx, CoTaskMemFree,
-    };
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance, CoTaskMemFree};
 
     let flow = if is_capture {
         "0.0.1.00000000"
@@ -25,12 +23,9 @@ pub(crate) fn trigger_apo_load(guid: &str, is_capture: bool) -> Result<(), Strin
     };
     let id = format!("{{{flow}}}.{guid}");
     let mut last_err = tr("触发 APO 加载失败", "APO load trigger failed").to_string();
+    windows::core::init_mta().map_err(|e| format!("COM MTA 初始化失败：{e}"))?;
 
     for _ in 0..5 {
-        // SAFETY: COM 初始化无前置条件；S_OK/S_FALSE 均合法。
-        unsafe {
-            let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
-        }
         let result = (|| -> windows::core::Result<()> {
             // SAFETY: MMDeviceEnumerator 为有效 COM 类；GetDevice 需要合法端点 id。
             let enumerator: IMMDeviceEnumerator =

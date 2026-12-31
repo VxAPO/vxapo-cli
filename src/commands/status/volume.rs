@@ -16,13 +16,11 @@ pub(super) fn endpoint_volume_map() -> std::collections::HashMap<String, f32> {
     use windows::Win32::Media::Audio::{
         DEVICE_STATE_ACTIVE, EDataFlow, IMMDeviceEnumerator, MMDeviceEnumerator,
     };
-    use windows::Win32::System::Com::{
-        CLSCTX_ALL, COINIT_MULTITHREADED, CoCreateInstance, CoInitializeEx,
-    };
+    use windows::Win32::System::Com::{CLSCTX_ALL, CoCreateInstance};
 
     let mut map = std::collections::HashMap::new();
+    let _ = windows::core::init_mta();
     unsafe {
-        let _ = CoInitializeEx(None, COINIT_MULTITHREADED);
         let enumerator: IMMDeviceEnumerator =
             match CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL) {
                 Ok(e) => e,
