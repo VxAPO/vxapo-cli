@@ -1,5 +1,4 @@
-use winreg::RegKey;
-use winreg::enums::*;
+use windows_registry::{LOCAL_MACHINE, Type};
 
 use super::endpoint::{Endpoint, EndpointKind};
 use super::reg;
@@ -40,39 +39,36 @@ fn display_name(interface: Option<&str>, product: Option<&str>, guid: &str) -> S
 }
 
 fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &mut usize) {
-    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-    let key = match hklm.open_subkey_with_flags(base, KEY_READ) {
+    let key = match LOCAL_MACHINE.open(base) {
         Ok(k) => k,
         Err(_) => return,
     };
 
-    for guid_result in key.enum_keys() {
-        let guid = match guid_result {
-            Ok(g) => g,
-            Err(_) => continue,
-        };
-
+    let Ok(keys) = key.keys() else {
+        return;
+    };
+    for guid in keys {
         let state = key
-            .open_subkey_with_flags(&guid, KEY_READ)
+            .open(&guid)
             .ok()
-            .and_then(|ep| ep.get_value::<u32, _>("DeviceState").ok())
+            .and_then(|ep| ep.get_u32("DeviceState").ok())
             .unwrap_or(0);
 
         if state != 1 {
             continue;
         }
 
-        let props = key.open_subkey_with_flags(format!("{guid}\\Properties"), KEY_READ);
+        let props = key.open(format!("{guid}\\Properties"));
 
-        let format_raw = props.as_ref().ok().and_then(|p| {
-            p.get_raw_value("{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0")
-                .ok()
-        });
+        let format_raw = props
+            .as_ref()
+            .ok()
+            .and_then(|p| p.get_value("{f19f064d-082c-4e27-bc73-6882a1bb8e4c},0").ok());
 
         let (sample_rate, channels, bit_depth, channel_mask) = format_raw
             .and_then(|rv| {
-                if rv.vtype == REG_BINARY && rv.bytes.len() >= 16 {
-                    reg::parse_waveformatex(&rv.bytes)
+                if rv.ty() == Type::Bytes && rv.len() >= 16 {
+                    reg::parse_waveformatex(&rv)
                 } else {
                     None
                 }
@@ -90,40 +86,37 @@ fn probe_path(base: &str, ep_kind: EndpointKind, out: &mut Vec<Endpoint>, idx: &
 
         let name = display_name(name_interface.as_deref(), name_product.as_deref(), &guid);
 
-        let (sfx, mfx, efx, endpoint_flags, disable_enhancements) =
-            match key.open_subkey_with_flags(&guid, KEY_READ) {
-                Ok(ep) => {
-                    let mut s = reg::read_reg_sz(&ep, reg::VAL_SFX);
-                    let mut m = reg::read_reg_sz(&ep, reg::VAL_MFX);
-                    let mut e = reg::read_reg_sz(&ep, reg::VAL_EFX);
-                    let mut ef: Option<u32> = ep.get_value(reg::VAL_FLAGS).ok();
-                    let mut de: Option<u32> = None;
+        let (sfx, mfx, efx, endpoint_flags, disable_enhancements) = match key.open(&guid) {
+            Ok(ep) => {
+                let mut s = reg::read_reg_sz(&ep, reg::VAL_SFX);
+                let mut m = reg::read_reg_sz(&ep, reg::VAL_MFX);
+                let mut e = reg::read_reg_sz(&ep, reg::VAL_EFX);
+                let mut ef: Option<u32> = ep.get_u32(reg::VAL_FLAGS).ok();
+                let mut de: Option<u32> = None;
 
-                    if let Ok(fx) = ep.open_subkey_with_flags("FxProperties", KEY_READ) {
-                        if s.is_none() {
-                            s = reg::read_reg_sz(&fx, reg::VAL_SFX);
-                        }
-                        if m.is_none() {
-                            m = reg::read_reg_sz(&fx, reg::VAL_MFX);
-                        }
-                        if e.is_none() {
-                            e = reg::read_reg_sz(&fx, reg::VAL_EFX);
-                        }
-                        de = fx
-                            .get_value("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5")
-                            .ok();
+                if let Ok(fx) = ep.open("FxProperties") {
+                    if s.is_none() {
+                        s = reg::read_reg_sz(&fx, reg::VAL_SFX);
                     }
-
-                    if ef.is_none()
-                        && let Ok(props) = ep.open_subkey_with_flags("Properties", KEY_READ)
-                    {
-                        ef = props.get_value(reg::VAL_FLAGS).ok();
+                    if m.is_none() {
+                        m = reg::read_reg_sz(&fx, reg::VAL_MFX);
                     }
-
-                    (s, m, e, ef, de)
+                    if e.is_none() {
+                        e = reg::read_reg_sz(&fx, reg::VAL_EFX);
+                    }
+                    de = fx.get_u32("{1da5d803-d492-4edd-8c23-e0c0ffee7f0e},5").ok();
                 }
-                Err(_) => (None, None, None, None, None),
-            };
+
+                if ef.is_none()
+                    && let Ok(props) = ep.open("Properties")
+                {
+                    ef = props.get_u32(reg::VAL_FLAGS).ok();
+                }
+
+                (s, m, e, ef, de)
+            }
+            Err(_) => (None, None, None, None, None),
+        };
 
         let sfx_is_system = sfx
             .as_ref()

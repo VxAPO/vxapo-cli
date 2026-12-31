@@ -17,7 +17,7 @@ codegen-units = 1
 strip = true
 
 [dependencies]
-winreg = "0.52"
+windows-registry = "0.101"
 vxapo-driver = { path = "../vxapo-driver" }
 vxapo-protocol = { path = "protocol" }
 serde = "1"

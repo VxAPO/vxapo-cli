@@ -1,11 +1,10 @@
-use winreg::RegKey;
-use winreg::enums::*;
+use windows_registry::{Key, Type};
 
-pub fn read_reg_sz(key: &RegKey, value_name: &str) -> Option<String> {
-    let rv = key.get_raw_value(value_name).ok()?;
-    match rv.vtype {
-        REG_SZ | REG_EXPAND_SZ => parse_utf16_bytes(&rv.bytes),
-        REG_BINARY => parse_prop_string(&rv.bytes),
+pub fn read_reg_sz(key: &Key, value_name: &str) -> Option<String> {
+    let val = key.get_value(value_name).ok()?;
+    match val.ty() {
+        Type::String | Type::ExpandString => parse_utf16_bytes(&val),
+        Type::Bytes => parse_prop_string(&val),
         _ => None,
     }
 }

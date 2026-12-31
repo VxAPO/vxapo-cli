@@ -1,6 +1,5 @@
 use std::collections::HashSet;
-use winreg::RegKey;
-use winreg::enums::*;
+use windows_registry::{Key, LOCAL_MACHINE, Type};
 
 use super::endpoint::{Endpoint, EndpointKind};
 use super::reg;
@@ -15,38 +14,34 @@ pub fn dump_endpoint(ep: &Endpoint) {
         EndpointKind::Playback => PATH_RENDER,
         EndpointKind::Capture => PATH_CAPTURE,
     };
-    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
-
     println!("\n  [{}] {}", ep.kind, ep.guid);
 
     // 打开设备子键
     let device_path = format!("{base}\\{}", ep.guid);
-    if let Ok(device_key) = hklm.open_subkey_with_flags(&device_path, KEY_READ) {
+    if let Ok(device_key) = LOCAL_MACHINE.open(&device_path) {
         dump_key_inner(&device_key, "  ", false, &mut HashSet::new());
     }
 
     // Properties
-    if let Ok(props) = hklm.open_subkey_with_flags(format!("{device_path}\\Properties"), KEY_READ) {
+    if let Ok(props) = LOCAL_MACHINE.open(format!("{device_path}\\Properties")) {
         println!("  ── Properties ──");
         let mut seen = HashSet::new();
         dump_key_inner(&props, "  ", true, &mut seen);
     }
 
     // FxProperties
-    if let Ok(fx) = hklm.open_subkey_with_flags(format!("{device_path}\\FxProperties"), KEY_READ) {
+    if let Ok(fx) = LOCAL_MACHINE.open(format!("{device_path}\\FxProperties")) {
         println!("  ── FxProperties ──");
         let mut seen = HashSet::new();
         dump_key_inner(&fx, "  ", true, &mut seen);
     }
 }
 
-fn dump_key_inner(key: &RegKey, indent: &str, filter: bool, seen: &mut HashSet<String>) {
-    for result in key.enum_values() {
-        let (name, val) = match result {
-            Ok(v) => v,
-            Err(_) => continue,
-        };
-
+fn dump_key_inner(key: &Key, indent: &str, filter: bool, seen: &mut HashSet<String>) {
+    let Ok(values) = key.values() else {
+        return;
+    };
+    for (name, val) in values {
         if filter && !knowledge::is_known_property(&name) {
             continue;
         }
@@ -57,67 +52,48 @@ fn dump_key_inner(key: &RegKey, indent: &str, filter: bool, seen: &mut HashSet<S
             continue;
         }
 
-        match val.vtype {
-            REG_SZ | REG_EXPAND_SZ => {
-                if let Some(s) = reg::parse_utf16_bytes(&val.bytes) {
+        match val.ty() {
+            Type::String | Type::ExpandString => {
+                if let Some(s) = reg::parse_utf16_bytes(&val) {
                     let suffix = knowledge::apo_slot_annotation(&name);
                     println!("{indent}[SZ]  {display_name:<40} = {s}{suffix}");
                 }
             }
-            REG_DWORD => {
-                if val.bytes.len() >= 4 {
-                    let d = u32::from_le_bytes([
-                        val.bytes[0],
-                        val.bytes[1],
-                        val.bytes[2],
-                        val.bytes[3],
-                    ]);
+            Type::U32 => {
+                if val.len() >= 4 {
+                    let d = u32::from_le_bytes([val[0], val[1], val[2], val[3]]);
                     let extra = knowledge::decode_dword_label(&name, d);
                     println!("{indent}[DW]  {display_name:<40} = 0x{d:08x}{extra}");
                 }
             }
-            REG_BINARY => {
+            Type::Bytes => {
                 if name.starts_with("{d04e05a6") {
-                    if let Some(s) = reg::parse_prop_string(&val.bytes) {
+                    if let Some(s) = reg::parse_prop_string(&val) {
                         println!("{indent}[BIN] {display_name:<40} = {s}");
                     } else {
-                        println!(
-                            "{indent}[BIN] {display_name:<40} = {} bytes",
-                            val.bytes.len()
-                        );
+                        println!("{indent}[BIN] {display_name:<40} = {} bytes", val.len());
                     }
                 } else if filter {
                     continue;
                 } else {
-                    let preview: Vec<String> = val
-                        .bytes
-                        .iter()
-                        .take(8)
-                        .map(|b| format!("{b:02x}"))
-                        .collect();
+                    let preview: Vec<String> =
+                        val.iter().take(8).map(|b| format!("{b:02x}")).collect();
                     println!(
                         "{indent}[BIN] {display_name:<40} = [{}...] ({} bytes)",
                         preview.join(" "),
-                        val.bytes.len()
+                        val.len()
                     );
                 }
             }
-            REG_MULTI_SZ => {
-                if let Some(s) = reg::parse_multi_utf16(&val.bytes) {
+            Type::MultiString => {
+                if let Some(s) = reg::parse_multi_utf16(&val) {
                     println!("{indent}[MSZ] {display_name:<40} = {s}");
                 }
             }
-            REG_QWORD => {
-                if val.bytes.len() >= 8 {
+            Type::U64 => {
+                if val.len() >= 8 {
                     let q = u64::from_le_bytes([
-                        val.bytes[0],
-                        val.bytes[1],
-                        val.bytes[2],
-                        val.bytes[3],
-                        val.bytes[4],
-                        val.bytes[5],
-                        val.bytes[6],
-                        val.bytes[7],
+                        val[0], val[1], val[2], val[3], val[4], val[5], val[6], val[7],
                     ]);
                     println!("{indent}[QW]  {display_name:<40} = 0x{q:016x} ({q})");
                 }
@@ -126,7 +102,7 @@ fn dump_key_inner(key: &RegKey, indent: &str, filter: bool, seen: &mut HashSet<S
                 if !filter {
                     println!(
                         "{indent}[??]  {display_name:<40} = ({other:?}, {} bytes)",
-                        val.bytes.len()
+                        val.len()
                     );
                 }
             }
