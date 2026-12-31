@@ -19,7 +19,7 @@
 
 - 风格配置在 `rustfmt.toml`（`style_edition = "2024"`、`newline_style = "Unix"`）。
   折行策略就是 rustfmt 默认值，**没有任何自定义 width 参数**——这是刻意的。
-- 工具链钉在 `rust-toolchain.toml`（`channel = "1.100.0"`）。**不要**本地随意升级，见 §4。
+- 仓库不钉 Rust 工具链版本（无 `rust-toolchain.toml`），使用本机 rustup 默认工具链。
 - 本仓是 workspace 根，成员为 `protocol/`（包名 `vxapo-protocol`）。
 - **不要手工微调格式**，也不要为局部观感引入新的格式化工具。
 
@@ -90,11 +90,10 @@ git config core.hooksPath .githooks
 
 1. 先单独完成升级并提交。
 2. 升级后单独跑 `cargo fmt -p vxapo-cli -p vxapo-protocol`，若有变化：
-   单独成 `style:` 提交 → 追加 hash 到 `.git-blame-ignore-revs` → 更新
-   `rust-toolchain.toml`。
-3. 无变化则只更新 `rust-toolchain.toml`。
+   单独成 `style:` 提交 → 追加 hash 到 `.git-blame-ignore-revs`。
+3. 无变化则无需额外提交。
 
-> 三个 Rust 仓库钉同一版本，升级时 driver / cli / app 的 `rust-toolchain.toml` 要一起改。
+> 仓库不钉工具链版本，升级后直接使用本机 rustup 默认工具链；格式检查以该工具链为准。
 
 ---
 
