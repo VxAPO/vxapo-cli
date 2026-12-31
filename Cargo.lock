@@ -325,6 +325,7 @@ dependencies = [
  "toml",
  "windows",
  "windows-core",
+ "windows-registry",
 ]
 
 [[package]]
