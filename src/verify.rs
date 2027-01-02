@@ -12,7 +12,6 @@ mod events;
 mod fail;
 mod pipe;
 mod pipe_reg;
-mod rollback;
 mod score;
 mod session;
 mod trigger;
@@ -34,7 +33,6 @@ pub(crate) use events::{EventSink, emit_phase};
 
 use crate::commands::DeviceRef;
 use fail::fail_verify;
-use rollback::capture_pre_install_slots;
 use score::{mode_order, score_of};
 use session::{PipeVerifyInput, run_pipe_verify};
 use watchdog::{Watchdog, compute_deadline, effective_timeout_secs, watchdog_secs};
@@ -77,8 +75,6 @@ pub(crate) fn install_verify(
     let is_capture = is_capture_device(&dev.guid);
     let max_score: u32 = if is_capture { 22 } else { 33 };
     let mut sink = EventSink::new(progress_file);
-    // 安装前槽位原值：验证失败回滚时写回，保留设备原有第三方 APO。
-    let saved_slots = capture_pre_install_slots(&dev.guid);
 
     let modes = mode_order(config.install_mode);
     let mut best_score: u32 = 0;
@@ -103,7 +99,6 @@ pub(crate) fn install_verify(
             return fail_verify(
                 dev,
                 &mut sink,
-                &saved_slots,
                 attempts,
                 wrote_any,
                 best_mode,
@@ -121,7 +116,6 @@ pub(crate) fn install_verify(
             return fail_verify(
                 dev,
                 &mut sink,
-                &saved_slots,
                 attempts,
                 wrote_any,
                 best_mode,
@@ -141,7 +135,6 @@ pub(crate) fn install_verify(
             return fail_verify(
                 dev,
                 &mut sink,
-                &saved_slots,
                 attempts,
                 wrote_any,
                 best_mode,
@@ -170,14 +163,7 @@ pub(crate) fn install_verify(
             Ok(report) => report,
             Err(e) => {
                 return fail_verify(
-                    dev,
-                    &mut sink,
-                    &saved_slots,
-                    attempts,
-                    wrote_any,
-                    best_mode,
-                    best_score,
-                    e,
+                    dev, &mut sink, attempts, wrote_any, best_mode, best_score, e,
                 );
             }
         };
@@ -226,7 +212,6 @@ pub(crate) fn install_verify(
     fail_verify(
         dev,
         &mut sink,
-        &saved_slots,
         attempts,
         wrote_any,
         best_mode,

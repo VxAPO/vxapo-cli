@@ -8,7 +8,6 @@ use crate::mode::mode_str;
 
 use super::START_TIMEOUT_SECS;
 use super::events::{EventSink, append_progress};
-use super::rollback::rollback_install;
 use super::watchdog::should_rollback;
 
 /// 统一失败路径：按条件回滚、确保音频服务运行、发 `Complete{success:false}`，再返回错误。
@@ -16,17 +15,16 @@ use super::watchdog::should_rollback;
 pub(super) fn fail_verify(
     dev: &DeviceRef,
     sink: &mut EventSink,
-    saved_slots: &[(String, vxapo_driver::RegValue)],
     attempts: u32,
     wrote_any: bool,
     best_mode: Option<InstallMode>,
     best_score: u32,
     message: String,
 ) -> Result<(), String> {
-    if should_rollback(attempts, wrote_any) {
-        for warning in rollback_install(&dev.guid, saved_slots) {
-            append_progress(sink.progress_file(), &format!("⚠ {warning}"));
-        }
+    if should_rollback(attempts, wrote_any)
+        && let Err(e) = vxapo_driver::uninstall_endpoint(&dev.guid)
+    {
+        append_progress(sink.progress_file(), &format!("⚠ 回滚卸载失败：{e}"));
     }
     let _ = vxapo_driver::start_audio_service_with_dependents(START_TIMEOUT_SECS);
     let _ = vxapo_driver::ensure_audio_service_running();
